@@ -8,8 +8,8 @@
     <link rel="icon" type="image/svg+xml" href="./icon.svg" />
     <link rel="preload" as="image" media="(orientation:portrait)" href="./portrait.webp" />
     <link rel="preload" as="image" media="(orientation:landscape)" href="./sunset.webp" />
-    <script type="module" crossorigin src="./assets/index-DdYRvZQv.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-UVhkl1Gh.css">
+    <script type="module" crossorigin src="./assets/index-DxfA9BWo.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-zgbnIlkQ.css">
   </head>
   <body>
     <svg class="sprites" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -85,7 +85,7 @@
           </div>
           <div class="shortcuts">
             <button id="choose" aria-haspopup="dialog">
-              <svg><use href="#pin" /></svg><span>코스<b id="departure">충주댐 입구</b></span>
+              <svg><use href="#pin" /></svg><span>코스<b id="departure">충주댐 인증센터</b></span>
             </button>
             <button id="vehicles" aria-haspopup="dialog">
               <svg><use href="#car-icon" /></svg><span>차량<b id="vehicle-name">스포츠 쿠페</b></span>
@@ -123,8 +123,13 @@
       <section id="hud" aria-label="주행 정보" hidden>
         <div class="location">
           <div>CHUNGJU <b>DRIVE</b></div>
-          <h2 id="section">충주댐 입구</h2>
+          <h2 id="section">충주댐 인증센터</h2>
+          <span id="road-name"></span>
         </div>
+        <button id="sight" aria-pressed="false" hidden>
+          <svg aria-hidden="true"><use href="#pin" /></svg><span id="sight-label"></span>
+          <span id="sight-arrow" aria-hidden="true">↗</span>
+        </button>
         <div class="navigation">
           <canvas id="map" width="420" height="420" aria-label="코스 미니맵"></canvas>
           <div><span id="distance">0.00</span> <small>KM</small></div>
@@ -183,6 +188,10 @@
       <dialog id="panel" aria-labelledby="panel-title">
         <div class="panel-head">
           <h2 id="panel-title">환경 설정</h2>
+          <div id="route-mode" role="group" aria-label="도로 구성">
+            <button data-mode="map" aria-pressed="true">지도 기반</button>
+            <button data-mode="classic" aria-pressed="false">테마 순환</button>
+          </div>
           <button id="exit" class="round" aria-label="닫기">
             <svg><use href="#close" /></svg>
           </button>
@@ -200,11 +209,23 @@
           <div class="tour-layout">
             <div class="overview">
               <svg id="path-map" viewBox="0 0 240 280" aria-label="게임 순환 코스 지도"></svg>
-              <div class="route-caption"><b id="route-caption">CHUNGJU LAKE</b> · 6.0 KM</div>
+              <div class="route-caption">
+                <b id="route-caption">CHUNGJU LAKE</b> · <span id="route-distance">21.9</span> KM
+              </div>
             </div>
             <div id="stops"></div>
           </div>
-          <p class="note">코스를 고른 뒤 지도 번호나 출발지를 선택하세요.</p>
+          <p class="note">
+            <span id="map-note">지도 번호나 출발지를 선택하세요.</span>
+            <a
+              class="map-credit"
+              id="map-source"
+              href="https://www.openstreetmap.org/copyright"
+              target="_blank"
+              rel="noopener"
+              >© OpenStreetMap 기여자</a
+            >
+          </p>
         </div>
         <div id="garage" hidden>
           <div id="preview">
@@ -252,12 +273,57 @@
           </div>
           <div class="instructions">
             <span>↑ 가속</span> · <span>↓ 제동 / 후진</span> · <span>← → 조향</span><br />R 차량 복귀 · C 시점
-            전환 · ESC 일시정지<br />화면을 좌우로 드래그해 주변을 둘러보세요.
+            전환 · ESC 일시정지<br />정차 중 F 주변 명소 보기 · 다시 F로 복귀<br />화면을 좌우로 드래그해
+            주변을 둘러보세요.
           </div>
           <div class="touch-help">
             왼손으로 방향을 조절하고 오른손으로 가속하세요. 제동을 계속 누르면 정지 후 후진합니다. 도로 화면을
-            좌우로 밀면 주변을 둘러볼 수 있습니다.
+            좌우로 밀면 주변을 둘러볼 수 있습니다. 정차 중 명소 이름을 누르면 그쪽을 바라봅니다.
           </div>
+          <details id="geography">
+            <summary>지도와 도로 자료</summary>
+            <div id="reference-maps">
+              <strong id="reference-name"></strong>
+              <span>출발점</span>
+              <small id="reference-coordinates"></small>
+              <a
+                id="naver-map"
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="네이버 지도에서 출발점 주변 열기 (새 탭)"
+                >네이버 지도 ↗</a
+              >
+              <a
+                id="google-map"
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="구글 지도에서 출발점 열기 (새 탭)"
+                >구글 지도 ↗</a
+              >
+            </div>
+            <p>
+              도로와 물길은
+              <a
+                class="map-credit"
+                href="https://www.openstreetmap.org/copyright"
+                target="_blank"
+                rel="noopener"
+                >© OpenStreetMap 기여자</a
+              >의 2025년 3월 자료에서 추출했습니다. 국토교통부 표준노드링크의 도로명과 차로 수를 참고했습니다.
+            </p>
+            <p>
+              도로 폭, 표지판, 건물 외관, 고도와 일부 시설 배치는 게임용으로 추정했습니다. 실제 길 안내에는
+              사용할 수 없습니다.
+            </p>
+            <button id="map-data">가공 지도 데이터 받기</button> ·
+            <a
+              class="map-credit"
+              href="https://opendatacommons.org/licenses/odbl/1-0/"
+              target="_blank"
+              rel="noopener"
+              >ODbL 1.0</a
+            >
+          </details>
           <button class="primary" id="apply"><span>확인</span></button>
         </div>
         <div id="paused" hidden>
