@@ -8,8 +8,8 @@
     <link rel="icon" type="image/svg+xml" href="./icon.svg" />
     <link rel="preload" as="image" media="(orientation:portrait)" href="./portrait.webp" />
     <link rel="preload" as="image" media="(orientation:landscape)" href="./sunset.webp" />
-    <script type="module" crossorigin src="./assets/index-B_GneHnd.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-D7KlPIMM.css">
+    <script type="module" crossorigin src="./assets/index-DdYRvZQv.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-UVhkl1Gh.css">
   </head>
   <body>
     <svg class="sprites" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -116,7 +116,8 @@
           >
         </div>
         <div class="place">
-          <svg><use href="#pin" /></svg>충청북도 충주시 <i></i> <span>36°59′ N &nbsp; 127°59′ E</span>
+          <svg><use href="#pin" /></svg>충청북도 충주시 <i></i>
+          <span id="coordinates">36°59′ N &nbsp; 127°59′ E</span>
         </div>
       </div>
       <section id="hud" aria-label="주행 정보" hidden>
@@ -188,6 +189,14 @@
         </div>
         <div id="departure-options" hidden>
           <div class="choices" id="routes" role="group" aria-label="코스"></div>
+          <div class="choices density" role="group" aria-labelledby="density-label">
+            <span id="density-label"
+              ><svg aria-hidden="true"><use href="#car-icon" /></svg>교통량</span
+            >
+            <button data-density="off" aria-pressed="false">없음</button>
+            <button data-density="light" aria-pressed="true">한산함</button>
+            <button data-density="normal" aria-pressed="false">보통</button>
+          </div>
           <div class="tour-layout">
             <div class="overview">
               <svg id="path-map" viewBox="0 0 240 280" aria-label="게임 순환 코스 지도"></svg>
@@ -224,11 +233,23 @@
         <div id="options">
           <label for="volume">효과음 <output id="level"></output></label>
           <input id="volume" type="range" min="0" max="100" step="1" />
-          <label for="quality">그래픽 품질</label>
-          <select id="quality">
-            <option value="high">높음</option>
-            <option value="low">낮음</option>
-          </select>
+          <div class="drive-settings">
+            <div>
+              <label for="quality">그래픽 품질</label>
+              <select id="quality">
+                <option value="high">높음</option>
+                <option value="low">낮음</option>
+              </select>
+            </div>
+            <div>
+              <label for="traffic">교통량</label>
+              <select id="traffic">
+                <option value="off">없음</option>
+                <option value="light" selected>한산함</option>
+                <option value="normal">보통</option>
+              </select>
+            </div>
+          </div>
           <div class="instructions">
             <span>↑ 가속</span> · <span>↓ 제동 / 후진</span> · <span>← → 조향</span><br />R 차량 복귀 · C 시점
             전환 · ESC 일시정지<br />화면을 좌우로 드래그해 주변을 둘러보세요.
