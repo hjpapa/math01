@@ -30,18 +30,38 @@ async function stage() {
   const view = new WorldStage(document.getElementById('s')!);
   let t = performance.now();
   await view.configure(trip, (q.get('q') ?? 'medium') as Tier, num('at', 0), (s) => console.log('progress', s.toFixed(2), Math.round(performance.now() - t)));
-  const drive = new Drive(trip.model, 'normal');
+  if (q.has('hero')) (view as never as { fleet: { setCar(k: string, c: number): void } }).fleet.setCar(q.get('hero')!, Number(q.get('tone') ?? 0xdedfe0));
+  const drive = new Drive(trip.model, q.has('hero') ? 'off' : 'normal');
   drive.moveTo(num('at', 0));
   drive.speed = num('speed', 0) / 3.6;
   const keys = { up: q.has('up_'), down: q.has('down'), left: q.has('left'), right: q.has('right') };
   for (let i = 0; i < num('t', 0) * 120; i++) drive.step(keys, 1 / 120);
+  const { placeById } = await import('./game/places'),
+    { orbitShot } = await import('./game/director'),
+    place = placeById(q.get('place') ?? '');
+  let shot: ReturnType<typeof orbitShot> | undefined;
+  if (place) {
+    const o = place.orbit;
+    shot = orbitShot(view.world!.ground, place, { ...o, far: num('far', o.far), up: num('up', o.up), from: num('from', o.from), fov: num('fov', o.fov), aim: num('aim', o.aim) }, num('u', 0.5));
+  } else if (q.has('ex')) shot = { eye: new Vector3(num('ex', 0), num('ey', 0), num('ez', 0)), target: new Vector3(num('tx', 0), num('ty', 0), num('tz', 0)), fov: num('fov', 45) };
+  if (q.has('ring')) {
+    // Circle around the car: ring=angle, far, up
+    const { position, forward } = roadFrame(drive.distance),
+      right = new Vector3(-forward.z, 0, forward.x),
+      a = (num('ring', 0) * Math.PI) / 180,
+      centre = position.addScaledVector(right, drive.offset);
+    shot = { eye: centre.clone().addScaledVector(forward, Math.cos(a) * num('far', 7)).addScaledVector(right, Math.sin(a) * num('far', 7)).setY(centre.y + num('up', 1.6)), target: centre.clone().setY(centre.y + num('aim', 0.8)), fov: num('fov', 45) };
+  }
+  if (shot) view.settle(shot.eye);
+  if (q.has('scale')) Object.assign((view as never as { size: object }).size, { scale: num('scale', 1) });
+  view.resize();
   const look = (num('look', 0) * Math.PI) / 180,
     mode = (q.get('mode') ?? 'chase') as 'chase';
   t = performance.now();
   for (let i = 0; i < num('frames', 2); i++) {
     view.renderer.info.reset();
     drive.step(keys, 1 / 120);
-    view.draw(drive, i ? 0.033 : 0, { mode, look, intro: num('intro', 1), aside: q.has('aside') });
+    view.draw(drive, i ? 0.033 : 0, { mode, look, shot, intro: num('intro', 1), aside: q.has('aside'), empty: q.has('empty') });
   }
   const { calls, triangles } = view.renderer.info.render;
   console.log('frames', Math.round(performance.now() - t) + 'ms', 'calls', calls, 'triangles', triangles);

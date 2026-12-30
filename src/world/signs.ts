@@ -129,6 +129,20 @@ export class SignSheet {
     });
   }
 
+  /** Name board of a building or park: dark letters on pale wood, or light on slate. */
+  board(name: string) {
+    return this.cell('board:' + name, (g) => {
+      g.fillStyle = '#2a3a3f';
+      g.fillRect(0, 0, 400, 112);
+      g.strokeStyle = '#d9c9a4';
+      g.lineWidth = 2;
+      g.strokeRect(6, 6, 388, 100);
+      g.fillStyle = '#f6f1e4';
+      g.font = `750 56px ${KO_FONT}`;
+      g.fillText(name, 200, 59, 364);
+    });
+  }
+
   speed(limit: number) {
     return this.cell('speed' + limit, (g) => {
       g.translate(200, 56);

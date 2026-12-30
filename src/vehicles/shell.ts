@@ -37,29 +37,32 @@ interface ShellPlan {
   /** Metres by which the middle of nose and tail bulge. */
   bow?: [number, number];
   crease?: number;
+  /** Fewer divisions for cars in the distance. */
+  plain?: boolean;
 }
 
 /** Extruded silhouette with rounded edges, a tapering cabin and bowed ends. */
-export function shell({ outline, arches = [], width, bevel, tumble = [0, 0, 1], bow = [0, 0], crease = 0.7 }: ShellPlan) {
+export function shell({ outline, arches = [], width, bevel, tumble = [0, 0, 1], bow = [0, 0], crease = 0.7, plain = false }: ShellPlan) {
   const pts = outline.map(([z, y]) => new Vector2(z, y)),
     floor = outline[0][1];
   for (const [z, y, r] of arches.slice().sort((a, b) => b[0] - a[0])) {
     // The bottom edge is walked from back to front, so arches are added in that order.
     const reach = Math.sqrt(Math.max(0, r * r - (y - floor) ** 2)),
       a0 = Math.atan2(floor - y, reach);
-    for (let k = 0; k <= 14; k++) {
-      const a = a0 + ((Math.PI - 2 * a0) * k) / 14;
+    const parts = plain ? 7 : 14;
+    for (let k = 0; k <= parts; k++) {
+      const a = a0 + ((Math.PI - 2 * a0) * k) / parts;
       pts.push(new Vector2(z + Math.cos(a) * r, y + Math.sin(a) * r));
     }
   }
   const g = new ExtrudeGeometry(new Shape(pts), {
       depth: width - 2 * bevel,
-      steps: 8,
+      steps: plain ? 2 : 8,
       bevelEnabled: true,
       bevelThickness: bevel,
       bevelSize: bevel,
       bevelOffset: -bevel,
-      bevelSegments: 3,
+      bevelSegments: plain ? 1 : 3,
       curveSegments: 1,
     }),
     p = g.getAttribute('position'),
@@ -101,9 +104,18 @@ const kit = (detail: number) => new BodyKit(detail) as unknown as Kit;
 const point = (x: number, y: number, z: number) => new Vector3(x, y, z);
 
 /** Flat panel on a side wall, slightly proud of it. */
-function side(k: Kit, name: Surface, s: number, x: number, y0: number, y1: number, z0: number, z1: number, lean = 0) {
+function side(k: Kit, name: Surface, s: number, x: number, y0: number, y1: number, z0: number, z1: number, lean: number | [number, number, number] = 0) {
   // Seen from outside, u runs left to right.
-  k.patch(name, 1, 1, (u, v) => point(s * (x - lean * v), y0 + (y1 - y0) * v, s > 0 ? z1 + (z0 - z1) * u : z0 + (z1 - z0) * u));
+  k.patch(name, 1, 3, (u, v) => {
+    const y = y0 + (y1 - y0) * v;
+    let across = x;
+    if (typeof lean === 'number') across -= lean * v;
+    else {
+      const t = Math.min(1, Math.max(0, (y - lean[1]) / (lean[2] - lean[1])));
+      across *= 1 - lean[0] * t * t * (3 - 2 * t);
+    }
+    return point(s * across, y, s > 0 ? z1 + (z0 - z1) * u : z0 + (z1 - z0) * u);
+  });
 }
 /** Panel on the front (dir −1) or back (dir 1). */
 function end(k: Kit, name: Surface, dir: number, z: number, y0: number, y1: number, x0: number, x1: number, lean = 0, bow = 0, half = 1) {
@@ -204,11 +216,11 @@ function van(detail: number): Model {
     arches: [[-1.56, r, 0.42], [1.5, r, 0.42]],
     width: w, bevel: 0.13, tumble: [0.115, 0.95, 1.98], bow: [0.13, 0.05],
   }));
-  const lean = 0.075;
+  const lean: [number, number, number] = [0.115, 0.95, 1.98];
   for (const s of [-1, 1]) {
-    side(k, 'glass', s, h - 0.028, 1.13, 1.71, -1.08, -0.42, lean);
-    side(k, 'glass', s, h - 0.028, 1.1, 1.72, -0.34, 1.06, lean);
-    side(k, 'glass', s, h - 0.028, 1.13, 1.71, 1.14, 2.18, lean);
+    side(k, 'glass', s, h + 0.008, 1.13, 1.71, -1.08, -0.42, lean);
+    side(k, 'glass', s, h + 0.008, 1.1, 1.72, -0.34, 1.06, lean);
+    side(k, 'glass', s, h + 0.008, 1.13, 1.71, 1.14, 2.18, lean);
     k.trim('trim', 0.014, (t) => point(s * (h - 0.012), 1.075, -1.3 + 3.55 * t), 4);
     for (const z of [-0.38, 1.1]) k.trim('black', 0.005, (t) => point(s * (h + 0.001 - (t > 0.6 ? (t - 0.6) * 0.16 : 0)), 0.36 + 1.4 * t, z), 6);
     k.box('chrome', s * (h + 0.006), 0.96, -0.6, 0.02, 0.028, 0.2);
@@ -253,17 +265,18 @@ function bus(detail: number): Model {
     arches: [[-2.74, r, 0.56], [1.75, r, 0.56]],
     width: w, bevel: 0.14, tumble: [0.035, 1.2, 3.1], bow: [0.12, 0.04],
   }));
+  const taper: [number, number, number] = [0.035, 1.2, 3.1];
   for (const s of [-1, 1]) {
-    const x = h + 0.006;
+    const x = h + 0.008;
     // Continuous dark band of windows with slim pillars.
-    side(k, 'black', s, x - 0.002, 1.34, 2.62, -4.28, 4.22, 0.05);
+    side(k, 'black', s, x, 1.34, 2.62, -4.28, 4.22, taper);
     for (let i = 0; i < 7; i++) {
       const z = -4.2 + i * 1.2,
         door = s > 0 && (i === 0 || i === 3);
-      side(k, 'glass', s, x + 0.004, door ? 0.5 : 1.42, 2.54, z + 0.05, z + 1.12, 0.05);
-      if (!door) side(k, 'trim', s, x + 0.007, 2.18, 2.2, z + 0.06, z + 1.11);
+      side(k, 'glass', s, x + 0.01, door ? 0.5 : 1.42, 2.54, z + 0.05, z + 1.12, taper);
+      if (!door) side(k, 'trim', s, x + 0.016, 2.18, 2.2, z + 0.06, z + 1.11, taper);
       if (door) {
-        side(k, 'black', s, x, 0.42, 1.42, z, z + 1.18);
+        side(k, 'black', s, x + 0.004, 0.42, 1.42, z, z + 1.18, taper);
         for (const e of [0.05, 0.585, 1.12]) k.trim('trim', 0.018, (t) => point(s * (x + 0.012 - 0.045 * t), 0.46 + 2.1 * t, z + e), 2);
         k.trim('chrome', 0.012, (t) => point(s * (x + 0.03), 0.95 + 0.8 * t, z + 0.5), 2);
       }
@@ -313,7 +326,7 @@ function cab(k: Kit, f: number, long: number, w: number, top: number, sill: numb
     return point(x, y0 + (y1 - y0) * v, f + 0.045 + 0.335 * v - 0.026 - 0.09 * (1 - (x / h) ** 2) * (1 - 0.5 * v));
   });
   for (const s of [-1, 1]) {
-    side(k, 'glass', s, h - 0.004, y0 + 0.02, y1 + 0.02, f + 0.42, f + long - 0.32, 0.055);
+    side(k, 'glass', s, h + 0.008, y0 + 0.02, y1 + 0.02, f + 0.42, f + long - 0.32, [0.08, sill + 0.7, top]);
     k.box('black', s * (h + 0.006), y0 - 0.12, f + long - 0.42, 0.02, 0.035, 0.18);
     k.trim('black', 0.005, (t) => point(s * (h + 0.001), sill + 0.08 + (y0 - sill) * t, f + long - 0.2), 3);
     mirror(k, s, h - 0.03, y0 + 0.16, f + 0.3, 0.3);

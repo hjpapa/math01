@@ -186,6 +186,7 @@ export class Ground {
   }
 
   cover(x: number, z: number): Cover {
+    for (const [cx, cz, r] of this.clearings) if (Math.abs(x - cx) < r && Math.abs(z - cz) < r) return Cover.Built;
     const c = Math.floor((x - this.x0) / 10),
       r = Math.floor((z - this.z0) / 10);
     const { cover, coverCols, coverRows } = this.pack;
@@ -200,8 +201,29 @@ export class Ground {
       const level = this.waterLevel(x, z);
       if (level > -1e3) h = s < 0 ? level + Math.max(s * 0.19, -6) : Math.max(h, level + Math.min(s * 0.17, 3.2));
     }
-    return h;
+    return this.pack.key === 'lake' && x > 2100 && x < 2650 && z < -1900 && z > -2420 ? this.besideDam(x, z, h) : h;
   }
+
+  /** Rock and water that make room for the body of Chungju Dam. */
+  private besideDam(x: number, z: number, h: number) {
+    const u = x - 2227,
+      v = z + 2036,
+      s = u * 0.7569 - v * 0.6535,
+      n = -u * 0.6535 - v * 0.7569;
+    if (s < -34 || s > 425 || n < -26 || n > 100) return h;
+    const beyond = Math.max(0, -26 - s, s - 417) * 3,
+      chute = s > 34 && s < 174,
+      limit =
+        n < 0 ? 117 - n * 0.6
+        : n < 8.6 ? 138
+        : chute ? (n < 20 ? 100 : n < 71 ? 60 : 58)
+        : n < 58 ? 134 - (n - 8.6) * 1.62
+        : 1e4;
+    return Math.min(h, limit + beyond);
+  }
+
+  /** Spots kept free of trees and grass: x, z, radius. */
+  readonly clearings: [number, number, number][] = [];
 
   private scratch: Beside[] = [];
 

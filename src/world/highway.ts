@@ -7,6 +7,7 @@ import type { Span } from './pack';
 import type { RoadMaterials } from './road-materials';
 import type { SignSheet } from './signs';
 import { Frame, scaled, Soup, tone, type P3 } from './soup';
+import { WireSoup, wireMaterial } from './wires';
 
 const SIDES = [-1, 1] as const;
 const CHUNK = 240;
@@ -28,7 +29,7 @@ const barrier = (p: Profile) => p.style === 'arterial' && p.median > 0.52;
 type SoupName = 'asphalt' | 'paint' | 'concrete' | 'steel' | 'props' | 'glow' | 'panel' | 'stencil';
 
 /** Distance at which each layer of a chunk disappears. */
-const REACH: Record<SoupName, number> = {
+const REACH: Record<SoupName | 'wire', number> = {
   asphalt: 3200,
   concrete: 2600,
   steel: 900,
@@ -37,6 +38,7 @@ const REACH: Record<SoupName, number> = {
   panel: 700,
   paint: 620,
   stencil: 260,
+  wire: 700,
 };
 
 interface Chunk {
@@ -44,7 +46,7 @@ interface Chunk {
   to: number;
   centre: Vector3;
   radius: number;
-  meshes?: Partial<Record<SoupName, Mesh>>;
+  meshes?: Partial<Record<SoupName | 'wire', Mesh>>;
 }
 
 interface Branch {
@@ -66,6 +68,8 @@ export interface Lamp {
 export class Highway {
   readonly group = new Group();
   readonly lamps: Lamp[] = [];
+  private cables = new WireSoup();
+  private wire = wireMaterial();
   private chunks: Chunk[] = [];
   private branches: Branch[];
   private rail: Uint8Array;
@@ -198,7 +202,7 @@ export class Highway {
   private build(chunk: Chunk) {
     const { route } = this,
       soups = {} as Record<SoupName, Soup>;
-    for (const k in REACH) soups[k as SoupName] = new Soup();
+    for (const k in REACH) if (k !== 'wire') soups[k as SoupName] = new Soup();
     const { from, to } = chunk,
       stations: number[] = [from],
       cuts = new Set<number>();
@@ -220,6 +224,7 @@ export class Highway {
       else this.piece(soups, a, b, p, q);
       a = b;
     }
+    this.cables = new WireSoup();
     const mine = (s: number) => s >= from && s < to;
     for (let s = from - (from % 4); s < to; s += 4) if (s >= from) this.furniture(soups, s);
     for (const b of this.branches) if (mine(b.at)) this.junction(soups, b);
@@ -245,6 +250,11 @@ export class Highway {
       mesh.name = 'road-' + name;
       chunk.meshes[name] = mesh;
       this.group.add(mesh);
+    }
+    if (!this.cables.empty) {
+      const wires = this.cables.mesh(this.wire);
+      chunk.meshes.wire = wires;
+      this.group.add(wires);
     }
   }
 
@@ -764,9 +774,9 @@ export class Highway {
       [-0.85, h - 1.46],
       [0.85, h - 1.46],
     ])
-      props.wire(place(f, p, x, y), place(g, q, x, y), 0.75, 0.013, 0x15171a, 5);
-    props.wire(place(f, p, 0.1, h - 4.6), place(g, q, 0.1, h - 4.6), 0.95, 0.03, 0x15171a, 5);
-    props.wire(place(f, p, -0.1, h - 4.9), place(g, q, -0.1, h - 4.9), 1.1, 0.022, 0x1b1d20, 5);
+      this.cables.add(place(f, p, x, y), place(g, q, x, y), 0.75, 0.011, 6);
+    this.cables.add(place(f, p, 0.1, h - 4.6), place(g, q, 0.1, h - 4.6), 0.95, 0.026, 6);
+    this.cables.add(place(f, p, -0.1, h - 4.9), place(g, q, -0.1, h - 4.9), 1.1, 0.019, 6);
   }
 
   private guide(soups: Record<SoupName, Soup>, at: number, name: string, kind: 'route' | 'place' | 'street') {
@@ -901,6 +911,7 @@ export class Highway {
   dispose() {
     this.group.removeFromParent();
     for (const c of this.chunks) for (const k in c.meshes) c.meshes[k as SoupName]!.geometry.dispose();
+    this.wire.dispose();
   }
 }
 

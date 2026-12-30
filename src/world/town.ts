@@ -214,7 +214,7 @@ export class FacadeMaterial {
   }
 
   setLight(time: string) {
-    if (time === 'night') this.night.value.set(0.34, 0.055, 0.085);
+    if (time === 'night') this.night.value.set(0.36, 0.16, 0.075);
     else if (time === 'sunset') this.night.value.set(0.2, 0.42, 0.55);
     else this.night.value.set(0, 0, 0);
   }

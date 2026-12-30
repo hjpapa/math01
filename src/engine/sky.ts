@@ -82,10 +82,11 @@ const FRAGMENT = /* glsl */ `
     if (uNight>0.){
       vec3 cell = floor(ray*260.), h = hash(cell);
       vec3 at = (cell+.25+.5*h)/260.;
-      float star = step(.986,h.z)*smoothstep(.0021,.0002,length(ray-normalize(at)))*(.25+h.x*h.x*1.6);
-      color += uNight*star*mix(vec3(1.,.85,.7),vec3(.75,.86,1.),h.y)*smoothstep(.02,.3,ray.y);
+      float star = step(.982,h.z)*smoothstep(.0013,.0001,length(ray-normalize(at)))*(.05+h.x*h.x*h.x*.5);
+      float hidden = texture2D(uClouds,vec2((atan(ray.z,ray.x)-uSunAngle)*.15915494+uTime*.000012,1.-(1.-pow(asin(clamp(ray.y,0.,1.))/1.5707963,.6666667)))).b;
+      color += uNight*star*(1.-min(1.,hidden*1.6))*mix(vec3(1.,.85,.7),vec3(.75,.86,1.),h.y)*smoothstep(.02,.3,ray.y);
       // Glow of the town on the horizon.
-      color += uNight*vec3(.050,.034,.020)*exp(-max(ray.y,0.)*9.);
+      color += uNight*vec3(.020,.0135,.0085)*exp(-max(ray.y,0.)*9.);
     }
     // The moon has a face; the sun only needs to be blinding.
     float edge = uNight>0. ? smoothstep(.99984,.99988,cosSun) : smoothstep(.99990,.999955,cosSun);
@@ -182,7 +183,7 @@ export class SkyDome {
       // A golden hour with a little more dust in the air.
       haze = air.haze * (time === 'sunset' ? 1.5 : time === 'morning' ? 1.25 : 1),
       sun = sunDirection(season, time),
-      sky = solveSky(sun, { haze }, night ? 0.0065 : 1, albedo),
+      sky = solveSky(sun, { haze }, night ? 0.0024 : 1, albedo),
       { value: weatherMix } = this.mesh.material.uniforms.uMix as { value: number[] },
       u = this.mesh.material.uniforms,
       clouds = await this.texture(air.veil > 0.9 ? 'overcast' : night ? 'day' : time);
@@ -198,7 +199,7 @@ export class SkyDome {
       grey = (total[0] + total[1] + total[2]) / 3,
       deck = total.map((v) => ((v * 0.45 + grey * 0.55) * (weather === 'snow' ? 0.72 : 0.42)) / Math.PI);
     this.veil.fromArray(deck);
-    if (night) this.veil.set(0.0035, 0.004, 0.0052).multiplyScalar(weather === 'snow' ? 2.4 : 1.5);
+    if (night) this.veil.set(0.0021, 0.0024, 0.0032).multiplyScalar(weather === 'snow' ? 2.6 : 1.5);
     u.uClouds.value = clouds;
     u.uLight.value.fromArray(sky.light);
     u.uAmbient.value.fromArray(sky.ambient);
@@ -218,14 +219,14 @@ export class SkyDome {
       // Light bouncing between slopes, trees and clouds softens and neutralises the shade.
       const even = (v.x + v.y + v.z) / 3;
       v.multiplyScalar(0.72).addScalar(even * 0.28).multiplyScalar(1.32);
-      if (night) v.multiplyScalar(1.7);
+      if (night) v.multiplyScalar(1.25);
     });
     const ring = sky.horizon.image.data as Uint16Array,
       half = DataUtils;
     for (let i = 0; i < ring.length; i += 4)
       for (let c = 0; c < 3; c++) {
         const tint = this.veil.getComponent(c) * 0.8;
-        ring[i + c] = half.toHalfFloat(half.fromHalfFloat(ring[i + c]) * open * 0.94 + tint * air.veil + (night ? [0.012, 0.0095, 0.0075][c] : 0));
+        ring[i + c] = half.toHalfFloat(half.fromHalfFloat(ring[i + c]) * open * 0.94 + tint * air.veil + (night ? [0.0052, 0.0044, 0.0038][c] : 0));
       }
     sky.horizon.needsUpdate = true;
     shared.uHorizon.value = sky.horizon;

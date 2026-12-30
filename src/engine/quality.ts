@@ -30,7 +30,7 @@ export interface Quality {
 export const QUALITY: Record<Tier, Quality> = {
   ultra: {
     tier: 'ultra', megapixels: 5.2, samples: 4, cascades: 3, shadowMap: 2048, occlusion: true, bloom: true, motion: true, mirror: 0.6,
-    treeMesh: 85, trees: 2600, forest: 1, buildings: 3000, grass: 62, grassDensity: 1, terrain: 1, paint: 512, anisotropy: 16,
+    treeMesh: 85, trees: 2600, forest: 1, buildings: 3000, grass: 62, grassDensity: 1, terrain: 1, paint: 1024, anisotropy: 16,
   },
   high: {
     tier: 'high', megapixels: 2.9, samples: 4, cascades: 3, shadowMap: 2048, occlusion: true, bloom: true, motion: true, mirror: 0.45,
@@ -38,7 +38,7 @@ export const QUALITY: Record<Tier, Quality> = {
   },
   medium: {
     tier: 'medium', megapixels: 1.7, samples: 0, cascades: 2, shadowMap: 2048, occlusion: true, bloom: true, motion: true, mirror: 0,
-    treeMesh: 42, trees: 1400, forest: 0.55, buildings: 1700, grass: 32, grassDensity: 0.45, terrain: 1, paint: 256, anisotropy: 4,
+    treeMesh: 42, trees: 1400, forest: 0.55, buildings: 1700, grass: 32, grassDensity: 0.45, terrain: 1, paint: 512, anisotropy: 4,
   },
   low: {
     tier: 'low', megapixels: 0.9, samples: 0, cascades: 1, shadowMap: 1024, occlusion: false, bloom: true, motion: false, mirror: 0,

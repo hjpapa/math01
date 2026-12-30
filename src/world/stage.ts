@@ -12,6 +12,7 @@ import { Fleet } from '../vehicles/fleet';
 import { LocalLight } from './local-light';
 import { loadPack, type Pack } from './pack';
 import { Precipitation } from './precipitation';
+import { screenSize } from './wires';
 import { World } from './world';
 
 const { clamp, damp, lerp, smoothstep } = MathUtils,
@@ -63,7 +64,7 @@ const ALBEDO: Record<Trip['season'], [number, number, number]> = {
 
 /** Colour grading for each hour and weather: tint, contrast, saturation. */
 function grade({ time, weather }: Trip): { tint: [number, number, number]; contrast: number; saturation: number; gain: number } {
-  if (time === 'night') return { tint: [1.02, 1, 1.06], contrast: 1.22, saturation: 1.12, gain: 0.72 };
+  if (time === 'night') return { tint: [0.95, 0.985, 1.12], contrast: 1.28, saturation: 1.12, gain: 0.62 };
   if (weather === 'rain') return { tint: [0.98, 1, 1.03], contrast: 1.24, saturation: 1.06, gain: 0.72 };
   if (weather === 'snow') return { tint: [0.99, 1, 1.03], contrast: 1.18, saturation: 1.0, gain: 0.7 };
   if (weather === 'fog') return { tint: [1.01, 1, 1], contrast: 1.16, saturation: 1.05, gain: 0.72 };
@@ -217,7 +218,7 @@ export class WorldStage {
     this.falling.set(weather === 'rain' || weather === 'snow' ? weather : undefined);
     this.local!.set(night || time === 'sunset' || (dim && time !== 'day'));
     // Lamps are as bright as lamps are; how bright they look depends on the exposure.
-    shared.uLamp.value.setScalar(night ? 0.52 : time === 'sunset' ? 0.42 : dim ? 0.3 : 0);
+    shared.uLamp.value.setScalar(night ? 0.3 : time === 'sunset' ? 0.42 : dim ? 0.3 : 0);
     shared.uTunnel.value.set(1.12, 1, 0.8).multiplyScalar(3 / (sky.exposure * (night ? 0.55 : 2.4)));
     this.fleet!.setLight(night, sky.exposure);
     this.adapt = 1;
@@ -239,6 +240,7 @@ export class WorldStage {
     this.renderer.setPixelRatio(1);
     this.renderer.setSize(pw, ph, false);
     post.resize(pw, ph);
+    screenSize.value.set(pw, ph);
     this.world?.water.resize(pw, ph);
   }
 
@@ -307,6 +309,7 @@ export class WorldStage {
     if (weather === 'rain') this.sparkle(at);
 
     world.update(eye, this.slow ? 60 : dt ? 5 : 60);
+    world.life.update(eye, drive.distance, shared.uTime.value, weather !== 'rain' && time !== 'night');
     cascades.update(focus, facing, shared.uSun.value);
     this.falling.update(camera, dt);
     sky.update(camera, this.inside);
@@ -420,10 +423,10 @@ export class WorldStage {
         .slice(0, 5),
       cars = this.fleet!.beams.filter((b) => b.front).sort((a, b) => Math.abs(a.gap) - Math.abs(b.gap)).slice(0, 3);
     shared.uSparks.value.forEach((v, i) => {
-      if (i < 5) list[i] ? v.set(list[i].l.x, list[i].l.y, list[i].l.z, 9) : v.set(0, 0, 0, 0);
+      if (i < 5) list[i] ? v.set(list[i].l.x, list[i].l.y, list[i].l.z, 2.6) : v.set(0, 0, 0, 0);
       else {
         const c = cars[i - 5];
-        c ? v.set(c.position.x, c.position.y, c.position.z, 14) : v.set(0, 0, 0, 0);
+        c ? v.set(c.position.x, c.position.y, c.position.z, 4) : v.set(0, 0, 0, 0);
       }
     });
   }

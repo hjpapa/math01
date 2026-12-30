@@ -9,6 +9,10 @@ import { Ground } from './ground';
 import type { Pack } from './pack';
 import { TileIndex } from './paint';
 import { Highway } from './highway';
+import { PowerGrid } from './grid';
+import { Landmarks } from './landmarks';
+import { Life } from './life';
+import { ParkedCars } from './parked';
 import { castLandShade } from './land-shade';
 import { loadRipples, MIRROR_LAYER, Water } from './water';
 import { loadSurfaces, RoadMaterials } from './road-materials';
@@ -28,6 +32,10 @@ export class World {
   water!: Water;
   grass!: Grass;
   town!: Town;
+  landmarks!: Landmarks;
+  grid!: PowerGrid;
+  life!: Life;
+  parked!: ParkedCars;
   facade!: FacadeMaterial;
   materials!: RoadMaterials;
   private sheet = new SignSheet();
@@ -73,9 +81,13 @@ export class World {
     this.forest = new Forest(this.renderer, plants, this.ground, this.route, this.terrain, season, this.quality);
     this.facade = new FacadeMaterial(skins);
     this.town = new Town(this.ground, this.features, this.facade, this.quality);
+    this.landmarks = new Landmarks(this.ground, this.route, this.materials, this.facade, this.sheet);
+    this.grid = new PowerGrid(this.ground, this.materials);
+    this.life = new Life(this.ground, this.route, this.materials, this.quality.tier === 'low');
+    this.parked = new ParkedCars(this.ground, this.features, this.quality.tier === 'low' ? 180 : this.quality.tier === 'medium' ? 280 : 420);
     this.grass = new Grass(plants, this.ground, this.terrain, season, this.quality);
     this.water = new Water(this.ground, ripples, this.quality);
-    this.group.add(this.terrain.group, this.highway.group, this.forest.group, this.water.group, this.grass.group, this.town.group);
+    this.group.add(this.terrain.group, this.highway.group, this.forest.group, this.water.group, this.grass.group, this.town.group, this.landmarks.group, this.grid.group, this.life.group, ...this.parked.meshes);
   }
 
   /** Adapt to a new sky. */
@@ -84,6 +96,8 @@ export class World {
     castLandShade(this.ground, shared.uSun.value, weather, time === 'day' || time === 'morning');
     this.water.light(sky);
     this.facade.setLight(time);
+    this.landmarks.light(sky.moment, sky.exposure);
+    this.parked.setLight(time === 'night', sky.exposure);
     this.materials.setLight(time === 'night', time === 'sunset', shared.uWeather.value.y, sky.exposure);
   }
 
@@ -121,6 +135,9 @@ export class World {
   }
 
   update(eye: Vector3, budget = 5) {
+    this.landmarks.update(eye);
+    this.grid.update(eye);
+    this.parked.update(eye);
     if (this.highway.update(eye.x, eye.z, budget)) return;
     const busy = this.terrain.update(eye.x, eye.z, budget);
     this.grass.update(eye, budget * 0.4);
@@ -144,6 +161,10 @@ export class World {
     this.forest?.dispose();
     this.grass?.dispose();
     this.town?.dispose();
+    this.landmarks?.dispose();
+    this.grid?.dispose();
+    this.life?.dispose();
+    this.parked?.dispose();
     this.facade?.material.dispose();
     this.water?.dispose();
     this.highway?.dispose();
