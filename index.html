@@ -5,11 +5,24 @@
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
     <meta name="theme-color" content="#101420" />
     <title>CHUNGJU DRIVE · 충주 드라이브</title>
+    <meta name="description" content="충주호, 탄금호, 수안보, 서충주. 위성영상과 실측 지형으로 되살린 진짜 충주를 브라우저에서 달려 보세요." />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="CHUNGJU DRIVE" />
+    <meta property="og:title" content="CHUNGJU DRIVE · 진짜 충주를 달리다" />
+    <meta property="og:description" content="충주댐의 노을, 탄금호의 물안개, 수안보의 벚꽃길. 네 계절의 충주를 브라우저에서 드라이브하세요." />
+    <meta property="og:url" content="https://hjpapa.github.io/math01/" />
+    <meta property="og:image" content="https://hjpapa.github.io/math01/og.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:locale" content="ko_KR" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="./icon-180.png" />
     <link rel="icon" type="image/svg+xml" href="./icon.svg" />
     <link rel="preload" as="image" media="(orientation:portrait)" href="./portrait.webp" />
     <link rel="preload" as="image" media="(orientation:landscape)" href="./sunset.webp" />
-    <script type="module" crossorigin src="./assets/index-DxfA9BWo.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-zgbnIlkQ.css">
+    <script type="module" crossorigin src="./assets/index-DE84242O.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-Cs2J4bMQ.css">
   </head>
   <body>
     <svg class="sprites" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -53,6 +66,22 @@
         <path d="M2 8h4l2-4h8l2 4h4v12H2z" />
         <circle cx="12" cy="13" r="4" />
       </symbol>
+      <symbol id="eye" viewBox="0 0 24 24">
+        <path d="M4 7a10 10 0 0 1 16 0M20 3v4h-4M20 17a10 10 0 0 1-16 0M4 21v-4h4" />
+        <circle cx="12" cy="12" r="2.6" />
+      </symbol>
+      <symbol id="tour" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="9.4" /><circle cx="12" cy="12" r="2.4" />
+        <path d="M3 10.5c5-1.6 13-1.6 18 0M12 14.4V21M9.8 13 4.6 17.6M14.2 13l5.2 4.6" />
+      </symbol>
+      <symbol id="stamp" viewBox="0 0 24 24">
+        <path d="M9 11c1-2-1-3-1-5a4 4 0 0 1 8 0c0 2-2 3-1 5l4 2v4H5v-4zM5 21h14" />
+      </symbol>
+      <symbol id="share" viewBox="0 0 24 24">
+        <circle cx="18" cy="5" r="2.8" /><circle cx="6" cy="12" r="2.8" /><circle cx="18" cy="19" r="2.8" />
+        <path d="m8.5 10.6 7-4.2m-7 7 7 4.2" />
+      </symbol>
+      <symbol id="save" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 20h16" /></symbol>
       <symbol id="brake" viewBox="0 0 28 24">
         <rect x="2" y="4" width="24" height="16" rx="4" />
         <path d="M8 9v6m6-6v6m6-6v6" />
@@ -64,6 +93,7 @@
     </svg>
     <main id="app">
       <div id="scene" aria-hidden="true"></div>
+      <div id="peaks" aria-hidden="true" hidden></div>
       <div id="cover">
         <div class="identity">
           <img src="./icon.svg" alt="" width="65" height="39" />
@@ -91,7 +121,10 @@
               <svg><use href="#car-icon" /></svg><span>차량<b id="vehicle-name">스포츠 쿠페</b></span>
             </button>
             <button id="climate" aria-haspopup="dialog">
-              <svg><use href="#cloud-icon" /></svg><span>날씨<b id="climate-name">노을 · 맑음</b></span>
+              <svg><use href="#cloud-icon" /></svg><span>계절·날씨<b id="climate-name">가을 노을 · 맑음</b></span>
+            </button>
+            <button id="open-guide" aria-haspopup="dialog">
+              <svg><use href="#stamp" /></svg><span>명소 도감<b id="stamp-count">0 / 16</b></span>
             </button>
           </div>
           <p id="error" role="alert" hidden></p>
@@ -120,16 +153,33 @@
           <span id="coordinates">36°59′ N &nbsp; 127°59′ E</span>
         </div>
       </div>
+      <div id="loading" role="status" hidden>
+        <div>
+          <strong id="loading-title">충주호로 가는 길</strong>
+          <p id="loading-tip"></p>
+          <div class="bar"><i id="loading-bar"></i></div>
+          <span id="loading-step">실측 지형을 불러오는 중</span>
+        </div>
+      </div>
+      <div id="blink" aria-hidden="true"></div>
+      <div id="toast" role="status" hidden></div>
       <section id="hud" aria-label="주행 정보" hidden>
         <div class="location">
           <div>CHUNGJU <b>DRIVE</b></div>
           <h2 id="section">충주댐 인증센터</h2>
-          <span id="road-name"></span>
+          <span class="road"><span id="road-name"></span><b id="limit" title="제한 속도" hidden>50</b></span>
         </div>
-        <button id="sight" aria-pressed="false" hidden>
-          <svg aria-hidden="true"><use href="#pin" /></svg><span id="sight-label"></span>
-          <span id="sight-arrow" aria-hidden="true">↗</span>
-        </button>
+        <article id="place-card" aria-live="polite" hidden>
+          <span class="seal" id="place-seal" aria-hidden="true"></span>
+          <div>
+            <small id="place-kind"></small>
+            <h3><span id="place-name"></span> <em id="place-english" lang="en"></em></h3>
+            <p id="place-lead"></p>
+            <p id="place-story"></p>
+            <button id="sight" hidden><svg aria-hidden="true"><use href="#pin" /></svg><span id="sight-label"></span></button>
+          </div>
+        </article>
+        <div id="tour-note" hidden><b>자동 투어</b> 방향키를 누르면 직접 운전합니다</div>
         <div class="navigation">
           <canvas id="map" width="420" height="420" aria-label="코스 미니맵"></canvas>
           <div><span id="distance">0.00</span> <small>KM</small></div>
@@ -162,7 +212,7 @@
             </button>
           </div>
         </div>
-        <div id="hint"><kbd>R</kbd> 차량 복귀　<kbd>ESC</kbd> 일시정지</div>
+        <div id="hint"><kbd>C</kbd> 시점　<kbd>T</kbd> 자동 투어　<kbd>P</kbd> 사진　<kbd>ESC</kbd> 일시정지</div>
       </section>
       <nav aria-label="게임 제어">
         <button id="sound" class="round" aria-label="음소거" title="음소거">
@@ -174,17 +224,46 @@
         <button
           id="view"
           class="round"
-          aria-label="보닛 시점으로 전환"
-          aria-pressed="false"
+          aria-label="시점 전환"
           title="시점 전환 (C)"
           hidden
         >
+          <svg><use href="#eye" /></svg>
+        </button>
+        <button id="tour-toggle" class="round" aria-label="자동 투어" aria-pressed="false" title="자동 투어 (T)" hidden>
+          <svg><use href="#tour" /></svg>
+        </button>
+        <button id="photo-open" class="round" aria-label="사진 찍기" title="사진 찍기 (P)" hidden>
           <svg><use href="#camera" /></svg>
         </button>
         <button id="pause-game" class="round" aria-label="일시정지" title="일시정지 (Esc)" hidden>
           <svg><use href="#pause" /></svg>
         </button>
       </nav>
+      <section id="photo" aria-label="사진 촬영" hidden>
+        <div class="frame" id="photo-frame"><i></i><span id="photo-caption"></span></div>
+        <div class="photo-bar">
+          <div id="films" role="group" aria-label="필름"></div>
+          <div class="photo-tools">
+            <button id="photo-ratio" title="비율">화면</button>
+            <button id="photo-car" aria-pressed="true" title="차량 표시">차량</button>
+            <button id="photo-text" aria-pressed="true" title="문구 표시">문구</button>
+            <button id="photo-share" aria-label="공유" title="공유"><svg><use href="#share" /></svg></button>
+            <button id="photo-save" class="primary"><svg><use href="#save" /></svg><span>저장</span></button>
+            <button id="photo-close" class="round" aria-label="촬영 끝내기" title="닫기 (Esc)"><svg><use href="#close" /></svg></button>
+          </div>
+          <p>끌어서 돌리기 · 두 손가락이나 휠로 당기기 · Shift+끌기로 위치 옮기기</p>
+        </div>
+      </section>
+      <dialog id="keepsake" aria-label="완성된 사진">
+        <img id="keepsake-image" alt="방금 찍은 사진" />
+        <p>사진을 길게 눌러 저장할 수 있습니다.</p>
+        <div>
+          <button id="keepsake-save" class="primary">내려받기</button>
+          <button id="keepsake-share">공유</button>
+          <button id="keepsake-close">닫기</button>
+        </div>
+      </dialog>
       <dialog id="panel" aria-labelledby="panel-title">
         <div class="panel-head">
           <h2 id="panel-title">환경 설정</h2>
@@ -234,7 +313,7 @@
           </div>
           <div class="garage-controls">
             <div id="tabs" class="choices">
-              <button id="car-tab">차량과 색상</button><button id="weather-tab">시간과 날씨</button>
+              <button id="car-tab">차량과 색상</button><button id="weather-tab">계절과 날씨</button>
             </div>
             <div id="car-panel">
               <div id="models" role="group" aria-label="차량" class="choices"></div>
@@ -245,6 +324,7 @@
               </div>
             </div>
             <div id="weather-panel">
+              <div class="choices" role="group" aria-label="계절" id="seasons"></div>
               <div class="choices" role="group" aria-label="시간대" id="times"></div>
               <div class="choices" role="group" aria-label="날씨" id="weathers"></div>
             </div>
@@ -258,7 +338,10 @@
             <div>
               <label for="quality">그래픽 품질</label>
               <select id="quality">
+                <option value="auto" selected>자동</option>
+                <option value="ultra">최고</option>
                 <option value="high">높음</option>
+                <option value="medium">보통</option>
                 <option value="low">낮음</option>
               </select>
             </div>
@@ -271,14 +354,16 @@
               </select>
             </div>
           </div>
+          <label class="check"><input id="music" type="checkbox" /> 주행 음악 (즉흥 가야금)</label>
+          <label class="check"><input id="voice" type="checkbox" /> 명소 이야기를 음성으로 듣기</label>
           <div class="instructions">
-            <span>↑ 가속</span> · <span>↓ 제동 / 후진</span> · <span>← → 조향</span><br />R 차량 복귀 · C 시점
-            전환 · ESC 일시정지<br />정차 중 F 주변 명소 보기 · 다시 F로 복귀<br />화면을 좌우로 드래그해
+            <span>↑ 가속</span> · <span>↓ 제동 / 후진</span> · <span>← → 조향</span> (WASD, 게임패드도 가능)<br />C 시점
+            전환 · T 자동 투어 · P 사진 · F 명소 둘러보기<br />R 차선 복귀 · ESC 일시정지<br />화면을 좌우로 드래그해
             주변을 둘러보세요.
           </div>
           <div class="touch-help">
             왼손으로 방향을 조절하고 오른손으로 가속하세요. 제동을 계속 누르면 정지 후 후진합니다. 도로 화면을
-            좌우로 밀면 주변을 둘러볼 수 있습니다. 정차 중 명소 이름을 누르면 그쪽을 바라봅니다.
+            좌우로 밀면 주변을 둘러볼 수 있습니다. 명소 카드를 누르면 그곳을 한 바퀴 둘러봅니다.
           </div>
           <details id="geography">
             <summary>지도와 도로 자료</summary>
@@ -302,36 +387,52 @@
               >
             </div>
             <p>
-              도로와 물길은
-              <a
-                class="map-credit"
-                href="https://www.openstreetmap.org/copyright"
-                target="_blank"
-                rel="noopener"
+              지형은 Copernicus DEM, 계절 풍경은 Sentinel-2 위성영상(2023–2026), 숲과 논밭은 ESA WorldCover, 도로·물길·건물은
+              <a class="map-credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener"
                 >© OpenStreetMap 기여자</a
-              >의 2025년 3월 자료에서 추출했습니다. 국토교통부 표준노드링크의 도로명과 차로 수를 참고했습니다.
+              >와 Overture Maps의 자료로 만들었습니다. 도로명과 차로 수는 국토교통부 표준노드링크를 참고했습니다.
             </p>
             <p>
-              도로 폭, 표지판, 건물 외관, 고도와 일부 시설 배치는 게임용으로 추정했습니다. 실제 길 안내에는
-              사용할 수 없습니다.
+              건물 외관, 간판, 도로 폭과 일부 시설은 게임용으로 다시 그렸습니다. 실제 길 안내에는 사용할 수 없습니다.
             </p>
-            <button id="map-data">가공 지도 데이터 받기</button> ·
-            <a
-              class="map-credit"
-              href="https://opendatacommons.org/licenses/odbl/1-0/"
-              target="_blank"
-              rel="noopener"
-              >ODbL 1.0</a
-            >
+            <button id="map-data">이 코스의 가공 지도 데이터 받기</button> ·
+            <a class="map-credit" href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener">ODbL 1.0</a> ·
+            <a class="map-credit" href="./licenses.txt" target="_blank" rel="noopener">자료 출처와 라이선스</a>
           </details>
           <button class="primary" id="apply"><span>확인</span></button>
+        </div>
+        <div id="guide" hidden>
+          <div class="guide-head">
+            <p id="guide-note"></p>
+            <button id="certificate" hidden>완주 인증서</button>
+          </div>
+          <div id="guide-list"></div>
+          <article id="guide-detail" hidden>
+            <img id="guide-image" alt="" width="640" height="360" />
+            <div>
+              <small id="guide-kind"></small>
+              <h3><span id="guide-name"></span> <em id="guide-english" lang="en"></em></h3>
+              <p id="guide-story"></p>
+              <p id="guide-tip"></p>
+              <p id="guide-best"></p>
+              <div class="guide-actions">
+                <button class="primary" id="guide-go"><span>여기로 드라이브</span></button>
+                <a id="guide-naver" target="_blank" rel="noopener noreferrer">네이버 지도 ↗</a>
+                <a id="guide-google" target="_blank" rel="noopener noreferrer">구글 지도 ↗</a>
+                <button id="guide-back">목록</button>
+              </div>
+            </div>
+          </article>
+          <div id="nearby"></div>
         </div>
         <div id="paused" hidden>
           <button class="primary" id="resume">
             <span>계속 주행</span><svg><use href="#forward" /></svg>
           </button>
           <button id="jump">코스와 구간 이동</button>
+          <button id="paused-guide">명소 도감</button>
           <button id="edit-trip">차량과 날씨 변경</button>
+          <button id="share-link">이 풍경 링크 복사</button>
           <button id="reset">도로 위로 복귀</button>
           <button id="pause-options">환경 설정</button>
           <button id="home">시작 화면으로</button>

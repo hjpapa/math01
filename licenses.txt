@@ -1,10 +1,59 @@
-Map database © OpenStreetMap contributors · ODbL 1.0
+CHUNGJU DRIVE — 자료 출처와 라이선스
+====================================
+
+지도 (Map data)
+---------------
+© OpenStreetMap contributors · Overture Maps Foundation · ODbL 1.0
 https://www.openstreetmap.org/copyright
+https://overturemaps.org
 https://opendatacommons.org/licenses/odbl/1-0/
-Road and land features adapted from the South Korea extract dated 2025-03-24.
-The adapted database can be downloaded in Settings → 지도와 도로 자료 → 가공 지도 데이터 받기.
-Korean road names and lane counts checked against MOLIT standard node-link road data.
-Road widths, gradients and structures have been adapted for gameplay.
+  도로, 물길, 건물, 시설 (Overture Maps 2026-12 배포본에 담긴 OpenStreetMap 자료).
+  가공한 데이터베이스는 게임 안의 환경 설정 → 지도와 도로 자료 → "가공 지도 데이터 받기"에서
+  JSON으로 받을 수 있으며, 가공 과정은 저장소의 tools/world 에 있습니다.
+  The adapted database can be downloaded in Settings; the scripts that made it are in tools/world.
+건물 윤곽 일부: East Asian Buildings (Shi, Q. et al.), CC BY 4.0, doi:10.5281/zenodo.8174931
+한국어 도로명과 차로 수는 국토교통부 표준노드링크를 참고했습니다.
+도로 폭, 경사, 구조물, 건물 외관과 간판은 게임용으로 조정하거나 새로 그린 것입니다.
+보안 시설은 표시하지 않고 주변과 같은 농경지로 처리했습니다.
+
+지형과 위성영상 (Terrain and imagery)
+-------------------------------------
+Copernicus DEM GLO-30: © DLR e.V. 2010–2014 and © Airbus Defence and Space GmbH 2014–2018,
+  provided under COPERNICUS by the European Union and ESA; all rights reserved.
+Sentinel-2: Contains modified Copernicus Sentinel data 2023–2026.
+  계절별 지면 색 (봄 2025-04-26, 여름 2025-07-25, 가을 2026-11-07, 겨울 2023-01-02).
+ESA WorldCover 2021 v200: © ESA WorldCover project 2021 / Contains modified Copernicus
+  Sentinel data (2021) processed by ESA WorldCover consortium. CC BY 4.0.
+
+식물 (Plants)
+-------------
+참나무·물푸레·가문비·사시나무 잎과 나무껍질 그림: ez-tree, © Daniel Greenheck, MIT License
+https://github.com/dgreenheck/ez-tree (나무껍질 원본: Poly Haven, CC0 / texturecan, CC0)
+나머지 식물, 하늘, 지면, 건물 외장, 차량, 음악은 이 프로젝트에서 직접 만들었습니다.
+
+명소 설명을 확인한 자료 (Sources for the place cards, checked December 2026)
+--------------------------------------------------------------------------
+충주댐            K-water https://www.kwater.or.kr · 한국민족문화대백과사전 https://encykorea.aks.ac.kr/Article/E0058230
+탑평리 칠층석탑   한국민족문화대백과사전 https://encykorea.aks.ac.kr/Article/E0053906
+탄금대            한국민족문화대백과사전 https://encykorea.aks.ac.kr/Article/E0058228
+충주 고구려비     한국민족문화대백과사전 https://encykorea.aks.ac.kr/Article/E0053885
+탄금호 무지개길   https://www.ktriptips.com/kor/leisure/2666753
+조정경기장        서울신문 2013-08-23 https://m.seoul.co.kr/news/2013/08/23/20130823029005
+종댕이길          세계일보 2021-07-24 https://www.segye.com/newsView/20210724505124 · 정책브리핑 https://www.korea.kr/news/policyNewsView.do?newsId=148928433
+수안보온천·족욕길 경향신문 2018-06-13 https://www.khan.co.kr/article/201806132233005 · https://www.ktriptips.com/kor/tourspot/3343355
+충주사과          머니투데이 2024-11-11 https://www.mt.co.kr/policy/2024/11/11/2024111109487845483 · 세계일보 https://www.segye.com/newsView/20121010025375
+서충주신도시      한국경제매거진 2021-06 https://magazine.hankyung.com/business/article/202106219568b
+활옥동굴·악어봉·수주팔봉·비내섬·관아공원  https://www.khan.co.kr/article/202511131532001 ·
+  https://www.telltrip.com/domestic-travel/woraksan-akeobong-trail-chungjuho/ ·
+  https://www.telltrip.com/domestic-travel/chungju-sujupalbong/ ·
+  https://news-wa.com/article/travel/tour-korea/2026/11/07/20261107500008 · https://encykorea.aks.ac.kr/Article/E0058222
+
+이 게임은 충주시나 위 기관이 만든 공식 콘텐츠가 아닙니다.
+
+소프트웨어와 글꼴 (Software and fonts)
+--------------------------------------
+ez-tree · MIT License · Copyright (c) 2024 Daniel Greenheck
+  (아래 fflate 항목과 같은 MIT 조건이 적용됩니다 / same MIT terms as printed below)
 
 fflate 0.8.2 · https://github.com/101arrowz/fflate
 MIT License
