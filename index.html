@@ -21,8 +21,8 @@
     <link rel="icon" type="image/svg+xml" href="./icon.svg" />
     <link rel="preload" as="image" media="(orientation:portrait)" href="./portrait.webp" />
     <link rel="preload" as="image" media="(orientation:landscape)" href="./sunset.webp" />
-    <script type="module" crossorigin src="./assets/index-DE84242O.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-Cs2J4bMQ.css">
+    <script type="module" crossorigin src="./assets/index-Cech_VDZ.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-CZ1mdcEw.css">
   </head>
   <body>
     <svg class="sprites" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -180,6 +180,7 @@
           </div>
         </article>
         <div id="tour-note" hidden><b>자동 투어</b> 방향키를 누르면 직접 운전합니다</div>
+        <div id="advice" hidden><svg aria-hidden="true"><use href="#arrow" /></svg><span id="advice-text"></span></div>
         <div class="navigation">
           <canvas id="map" width="420" height="420" aria-label="코스 미니맵"></canvas>
           <div><span id="distance">0.00</span> <small>KM</small></div>
@@ -212,7 +213,7 @@
             </button>
           </div>
         </div>
-        <div id="hint"><kbd>C</kbd> 시점　<kbd>T</kbd> 자동 투어　<kbd>P</kbd> 사진　<kbd>ESC</kbd> 일시정지</div>
+        <div id="hint"><kbd>←</kbd> 앞차 추월　<kbd>H</kbd> 경적　<kbd>C</kbd> 시점　<kbd>T</kbd> 자동 투어　<kbd>P</kbd> 사진　<kbd>ESC</kbd> 일시정지</div>
       </section>
       <nav aria-label="게임 제어">
         <button id="sound" class="round" aria-label="음소거" title="음소거">
@@ -334,6 +335,8 @@
         <div id="options">
           <label for="volume">효과음 <output id="level"></output></label>
           <input id="volume" type="range" min="0" max="100" step="1" />
+          <label for="music">주행 음악 <output id="music-level"></output></label>
+          <input id="music" type="range" min="0" max="100" step="1" />
           <div class="drive-settings">
             <div>
               <label for="quality">그래픽 품질</label>
@@ -354,16 +357,16 @@
               </select>
             </div>
           </div>
-          <label class="check"><input id="music" type="checkbox" /> 주행 음악 (즉흥 가야금)</label>
           <label class="check"><input id="voice" type="checkbox" /> 명소 이야기를 음성으로 듣기</label>
           <div class="instructions">
-            <span>↑ 가속</span> · <span>↓ 제동 / 후진</span> · <span>← → 조향</span> (WASD, 게임패드도 가능)<br />C 시점
-            전환 · T 자동 투어 · P 사진 · F 명소 둘러보기<br />R 차선 복귀 · ESC 일시정지<br />화면을 좌우로 드래그해
-            주변을 둘러보세요.
+            <span>↑ 가속</span> · <span>↓ 제동 / 후진</span> · <span>← → 조향</span> (WASD, 게임패드도 가능)<br />느린 차 뒤에서
+            ←를 톡 누르면 왼쪽으로 나가 추월하고, 앞이 비면 제 차로로 돌아옵니다.<br />H 경적 · C 시점 전환 · T 자동 투어 · P
+            사진 · F 명소 둘러보기<br />R 차선 복귀 · ESC 일시정지 · 화면을 좌우로 드래그해 주변을 둘러보세요.
           </div>
           <div class="touch-help">
-            왼손으로 방향을 조절하고 오른손으로 가속하세요. 제동을 계속 누르면 정지 후 후진합니다. 도로 화면을
-            좌우로 밀면 주변을 둘러볼 수 있습니다. 명소 카드를 누르면 그곳을 한 바퀴 둘러봅니다.
+            왼손으로 방향을 조절하고 오른손으로 가속하세요. 느린 차 뒤에서 왼쪽 버튼을 톡 누르면 추월합니다. 제동을 계속
+            누르면 정지 후 후진합니다. 도로 화면을 좌우로 밀면 주변을 둘러볼 수 있고, 명소 카드를 누르면 그곳을 한 바퀴
+            둘러봅니다.
           </div>
           <details id="geography">
             <summary>지도와 도로 자료</summary>
