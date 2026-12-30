@@ -4,6 +4,7 @@ import { roadFrame } from '../game/route';
 import { SEASONS, TIMES, type Trip } from '../game/trip';
 import type { Film, Shot, View, WorldStage } from '../world/stage';
 import { $ } from './dom';
+import { keep } from './keepsake';
 
 const FILMS: Film[] = [
   { name: '기본', tint: [1, 1, 1], contrast: 1, saturation: 1, vignette: 0.3, gain: 1 },
@@ -33,7 +34,7 @@ interface Subject {
 export function letter(canvas: HTMLCanvasElement, place: string, note: string) {
   const g = canvas.getContext('2d')!,
     { width: w, height: h } = canvas,
-    u = Math.min(w, h * 1.5) / 100,
+    u = Math.min(w, h * 1.5) / (w < h ? 70 : 100),
     fade = g.createLinearGradient(0, h, 0, h - u * 26);
   fade.addColorStop(0, '#040a14b8');
   fade.addColorStop(1, '#040a1400');
@@ -52,15 +53,8 @@ export function letter(canvas: HTMLCanvasElement, place: string, note: string) {
   g.font = `900 ${u * 2.5}px "Barlow Condensed", sans-serif`;
   g.fillStyle = '#ffffffd9';
   if (w > h * 0.95) g.fillText('CHUNGJU DRIVE', w - u * 4, h - u * 4.3);
+  else g.fillText('CHUNGJU DRIVE', w - u * 4, u * 6);
   g.textAlign = 'left';
-}
-
-export function saveBlob(blob: Blob, name: string) {
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = name;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 20000);
 }
 
 export const toBlob = (canvas: HTMLCanvasElement, type = 'image/jpeg') =>
@@ -155,7 +149,7 @@ export function createPhoto(view: HTMLElement, close: () => void, click: () => v
     text = !text;
     mark();
   };
-  $('photo-save').onclick = async () => saveBlob(await toBlob(take()), name());
+  $('photo-save').onclick = async () => keep(await toBlob(take()), name());
   const canShare = typeof navigator.canShare === 'function' && navigator.canShare({ files: [new File([], 'a.jpg', { type: 'image/jpeg' })] });
   $('photo-share').hidden = !canShare;
   $('photo-share').onclick = async () => {

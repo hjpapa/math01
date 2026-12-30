@@ -1,6 +1,7 @@
 import { PLACES } from '../game/places';
 import { placeImage, type Stamps } from './guide';
-import { saveBlob, toBlob } from './photo';
+import { keep } from './keepsake';
+import { toBlob } from './photo';
 
 const load = (url: string) =>
   new Promise<HTMLImageElement | undefined>((done) => {
@@ -87,5 +88,5 @@ export async function createCertificate(stamps: Stamps) {
   g.fillStyle = '#6b7e86';
   g.font = font(24, 500);
   g.fillText('게임 CHUNGJU DRIVE의 기념 이미지이며 공식 증명서가 아닙니다.', w / 2, 2090);
-  saveBlob(await toBlob(canvas, 'image/png'), 'chungju-drive-완주.png');
+  keep(await toBlob(canvas, 'image/png'), 'chungju-drive-완주.png');
 }

@@ -1,6 +1,6 @@
 import { COURSES, COURSE_NAMES, type CourseKey } from '../game/route';
 import { loadPack } from '../world/pack';
-import { saveBlob } from './photo';
+import { saveBlob } from './keepsake';
 
 const round = (list: ArrayLike<number>) => Array.from(list, (v) => Math.round(v * 10) / 10);
 

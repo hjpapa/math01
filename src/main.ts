@@ -773,7 +773,7 @@ window.addEventListener('resize', () => {
 window.addEventListener('orientationchange', controls.release);
 
 window.addEventListener('keydown', (e) => {
-  if (panel.open || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (panel.open || $<HTMLDialogElement>('keepsake').open || e.ctrlKey || e.metaKey || e.altKey) return;
   if (mode === 'photo' && e.key === 'Escape') {
     e.preventDefault();
     closePhoto();

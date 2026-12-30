@@ -2463,3 +2463,40 @@ nav {
     bottom: calc(var(--safe-bottom) + max(96px, 12dvh));
   }
 }
+
+/* A finished picture, where downloads may not work. */
+#keepsake {
+  width: min(560px, 92vw);
+  padding: 14px;
+  text-align: center;
+}
+#keepsake img {
+  display: block;
+  max-width: 100%;
+  max-height: 62dvh;
+  margin: 0 auto;
+  border-radius: 8px;
+  -webkit-touch-callout: default;
+  -webkit-user-select: auto;
+  user-select: auto;
+}
+#keepsake p {
+  margin: 10px 0;
+  font-size: 13.5px;
+  color: #c3d2e0;
+}
+#keepsake div {
+  display: flex;
+  gap: 8px;
+}
+#keepsake button {
+  flex: 1;
+  width: auto;
+  height: 44px;
+  border-radius: 7px;
+  font-size: 15px;
+}
+#keepsake button:not(.primary) {
+  border: 1px solid #ffffff30;
+  background: #ffffff0f;
+}
