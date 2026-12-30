@@ -1,7 +1,9 @@
 import type { Drive } from '../game/drive';
-import { geographic, locate } from '../game/geography';
+import { bearing, geographic, locate } from '../game/geography';
 import { placeLinks, type MapRoute } from '../game/route';
 import { placesOf } from '../game/places';
+import type { Frontage } from '../world/district';
+import type { SideStreets } from '../world/side-streets';
 import { $, setText } from './dom';
 
 interface Spot {
@@ -13,13 +15,34 @@ interface Spot {
 }
 type Here = ReturnType<typeof locate>;
 
+function compass(degrees: number) {
+  const dir = ['북', '북북동', '북동', '동북동', '동', '동남동', '남동', '남남동', '남', '남남서', '남서', '서남서', '서', '서북서', '북서', '북북서'][Math.round(degrees / 22.5) % 16];
+  return dir + '쪽 ' + (Math.round(degrees) % 360) + '°';
+}
+
+/** Inferred levels are useful for the renderer, but are not location information. */
+export function directory({ address, tenants }: Frontage, building = '') {
+  const location = building ? address + ' (' + building + ')' : address;
+  const floors = new Map<number, string[]>();
+  for (const [name, , level, recorded] of tenants) {
+    const key = recorded ? level : 0;
+    if (!floors.has(key)) floors.set(key, []);
+    floors.get(key)!.push(name);
+  }
+  if (floors.size === 1 && floors.has(0)) return location + ' · ' + floors.get(0)!.join(', ');
+  const levels = [...floors.keys()].filter(Boolean).sort((a, b) => a - b);
+  if (floors.has(0)) levels.push(0);
+  const labels = levels.map((key) => (key ? key + '층 ' : '층 미상 ') + floors.get(key)!.join(', '));
+  return [location, ...labels].join(' · ');
+}
+
 /** Draw only when stopped. North is up. A separate arrow shows the actual orientation of the vehicle. */
-function sketch(route: MapRoute, here: Here, places: Spot[], selected: number) {
+function sketch(route: MapRoute, here: Here, places: Spot[], selected: number, streets?: SideStreets) {
   const canvas = $<HTMLCanvasElement>('district-plan');
   const ctx = canvas.getContext('2d')!;
   const { width, height } = canvas;
   const { pack } = route,
-    scale = Math.min(2, (height * 0.422) / Math.max(100, ...places.map((p) => p.distance)));
+    scale = (height * 0.422) / Math.max(65, ...places.map((p) => p.distance));
   const X = (x: number) => width / 2 + (x - here.x) * scale,
     Z = (z: number) => height / 2 + (z - here.z) * scale;
   const inView = (x: number, z: number, pad: number) =>
@@ -61,6 +84,13 @@ function sketch(route: MapRoute, here: Here, places: Spot[], selected: number) {
     trace(lane.points);
     ctx.stroke();
   }
+  if (streets) for (const street of streets.list.values()) {
+    if (!inView(street.x, street.z, street.length)) continue;
+    ctx.lineWidth = street.width * scale;
+    ctx.strokeStyle = '#657584';
+    trace(street.path);
+    ctx.stroke();
+  }
   for (const h of pack.houses) {
     if (!inView(h.x, h.z, h.radius)) continue;
     ctx.fillStyle = h.frontage ? '#8a8e98' : h.inferred ? '#606f7e' : '#516271';
@@ -92,6 +122,15 @@ function sketch(route: MapRoute, here: Here, places: Spot[], selected: number) {
   ctx.font = '750 25px Barlow,sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
+  if (places[selected]) {
+    const dest = places[selected];
+    ctx.strokeStyle = '#ffbc2d';
+    ctx.lineWidth = 3;
+    ctx.setLineDash([7, 7]);
+    trace([here.x, here.z, dest.x, dest.z]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
   places.forEach((place, i) => {
     const x = X(place.x),
       z = Z(place.z);
@@ -142,8 +181,8 @@ function nearby(route: MapRoute, here: Here) {
   for (const [x, , z, , , , , , name] of route.pack.route.buildings) add(x, z, name, '주변 시설');
   for (const h of route.pack.houses) {
     if (h.frontage) {
-      const { x, z, address, tenants } = h.frontage;
-      add(x, z, tenants[0][0] + (tenants.length > 1 ? ' 외 ' + (tenants.length - 1) + '곳' : ''), address + '　·　' + tenants.map((t) => t[0]).join(', '));
+      const { x, z, tenants } = h.frontage;
+      add(x, z, tenants[0][0] + (tenants.length > 1 ? ' 외 ' + (tenants.length - 1) + '곳' : ''), directory(h.frontage, h.label));
     } else if (h.label) add(h.x, h.z, h.label, '주변 건물');
   }
   const chosen: Spot[] = [];
@@ -155,25 +194,26 @@ function nearby(route: MapRoute, here: Here) {
   return chosen;
 }
 
-export function openNearby(route: MapRoute, drive: Drive) {
+export function openNearby(route: MapRoute, drive: Drive, streets?: SideStreets) {
   const here = locate(route, drive),
     places = nearby(route, here),
     p = route.at(drive.distance);
-  setText('district-road', p.span?.[3] || p.name);
+  setText('district-road', (p.span?.[3] || p.name) + ' · ' + compass(here.heading));
   setText('district-position', here.lat.toFixed(5) + '° N　' + here.lon.toFixed(5) + '° E');
   const show = (i: number) => {
     const active = places[i];
     const at = active ? geographic(route.pack.origin, active.x, active.z) : here;
     const { naver, google } = placeLinks(+at.lat.toFixed(6), +at.lon.toFixed(6));
     $('district-detail').hidden = !active;
-    setText('district-detail', active?.extra ?? '');
+    const towards = active && active.distance > 1 ? '차에서 ' + compass(bearing(here, at)) + ' · ' : '';
+    setText('district-detail', towards + (active?.extra ?? ''));
     $('district-naver').setAttribute('href', naver);
     $('district-google').setAttribute('href', google);
     $('district-street').setAttribute('href', here.pano);
     $('district-street').hidden = !!active;
     $('district-here').setAttribute('aria-pressed', String(!active));
     for (const [k, b] of buttons.entries()) b.setAttribute('aria-pressed', String(k === i));
-    sketch(route, here, places, i);
+    sketch(route, here, places, i, streets);
   };
   const buttons = places.map((place, i) => {
     const b = document.createElement('button');

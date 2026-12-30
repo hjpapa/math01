@@ -475,11 +475,13 @@ export class Forest {
       if (p.span || route.counter.has(s)) continue;
       const town = isUrbanStyle(p.style),
         blossom = p.style === 'cherry' || (route.key === 'lake' && (p.style === 'lake' || p.style === 'valley')) || p.style === 'park',
-        every = p.style === 'cherry' ? 8 : town ? 10 : blossom ? 10 : 0;
+        shops = route.key === 'west' && (p.name === '원앙길' || p.name === '원앙4길'),
+        every = shops ? 32 : p.style === 'cherry' ? 8 : town ? 10 : blossom ? 10 : 0;
       if (!every) continue;
       for (const side of [-1, 1]) {
         const at = s + (side > 0 ? 0 : every / 2);
         if (at % every !== 0 || blocked(s, side, 4.5)) continue;
+        if (shops && s >= (side > 0 ? 5635 : 5674) && s < 5718) continue; // parking entrance and shop doors
         if (town && (s % 40 === 12 || s % 40 === 32)) continue; // lamp posts
         const out = town ? (p.style === 'business' ? 1.15 : 1.3) : 2.5,
           q = route.points[s],
@@ -488,9 +490,10 @@ export class Forest {
           z = q.z + t.x * side * (p.half + out),
           land = ground.height(x, z);
         if (!town && (land < q.y - 2.2 || land > q.y + 2.4 || hash2(s, side) > 0.86)) continue;
-        const name: SpeciesName = blossom ? 'cherry' : p.style === 'avenue' || p.style === 'business' ? 'ginkgo' : 'zelkova',
+        const name: SpeciesName = blossom ? 'cherry' : shops || p.style === 'avenue' || p.style === 'business' ? 'ginkgo' : 'zelkova',
           [lo, hi] = SPECIES[name].height;
-        add(x, town ? q.y + 0.12 : land - 0.05, z, name, lo + (hi - lo) * hash2(s + 5, side + 9) * (town ? 0.7 : 1));
+        const size = shops ? 4.4 + hash2(s, side) * 2.1 : lo + (hi - lo) * hash2(s + 5, side + 9) * (town ? 0.7 : 1);
+        add(x, town ? q.y + 0.12 : land - 0.05, z, name, size);
       }
     }
     // Group plantings on the inside of surveyed park and residential parcels.

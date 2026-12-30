@@ -94,7 +94,7 @@ export class World {
     this.landmarks = new Landmarks(this.ground, this.route, this.materials, this.facade, this.sheet);
     this.grid = new PowerGrid(this.ground, this.materials);
     this.life = new Life(this.ground, this.route, this.materials, this.quality.tier === 'low');
-    this.parked = new ParkedCars(this.ground, this.features, this.quality.tier === 'low' ? 180 : this.quality.tier === 'medium' ? 280 : 420);
+    this.parked = new ParkedCars(this.ground, this.features, this.quality.tier);
     this.grass = new Grass(plants, this.ground, this.terrain, season, this.quality);
     this.water = new Water(this.ground, ripples, this.quality);
     this.group.add(this.terrain.group, this.highway.group, this.forest.group, this.water.group, this.grass.group, this.town.group, this.landmarks.group, this.grid.group, this.life.group, ...this.parked.meshes);

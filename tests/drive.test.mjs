@@ -16,7 +16,8 @@ const { MISSIONS, MissionRun, missionById } = await fromApp('game/missions');
 const { placeAt } = await fromApp('game/places');
 const routes = await fromApp('game/route');
 const { loadPack } = await fromApp('world/pack');
-const { geographic, locate } = await fromApp('game/geography');
+const { bearing, geographic, locate, startLinks } = await fromApp('game/geography');
+const { directory } = await fromApp('ui/nearby');
 const { Ground } = await fromApp('world/ground');
 const { Masonry, raise } = await fromApp('world/town');
 const { ShopSigns } = await fromApp('world/frontage');
@@ -24,7 +25,34 @@ const { footpaths, walkingWeather, stride } = await fromApp('world/footpaths');
 const { walkerGeometry } = await fromApp('world/walkers');
 const { buildModel } = await fromApp('vehicles/shell');
 const { CARS, Drive } = await fromApp('game/drive');
-const { parseTrip } = await fromApp('game/trip');
+const { parseTrip, sharedStart, shareTrip } = await fromApp('game/trip');
+
+test('free-drive links retain a metre within the loop, without overriding tours or missions', () => {
+  const trip = parseTrip({ course: 'west', model: 'lx3', paint: 1, departure: 2 });
+  for (const [where, at, departure] of [[5661.91, 5662, 6], [0, 0, 0], [-1, 6249, 7], [6250.25, 0, 0], [6249.9, 0, 0], [5990, 5990, 7]]) {
+    const q = shareTrip(trip, where);
+    assert.deepEqual(sharedStart(q, trip), { at, departure });
+    assert.equal(+q.get('stop'), departure);
+    assert.equal(q.get('model'), 'lx3');
+  }
+  assert.equal(trip.departure, 2);
+  for (const at of ['', '6250', '-5', '12m', '1.5', 'Infinity', '1e2', '17&mission=wonang', '17&place=new-town'])
+    assert.equal(sharedStart(new URLSearchParams('course=west&at=' + at), trip), undefined);
+  const normal = shareTrip(trip, 5622);
+  assert.equal(sharedStart(normal, { ...trip, classic: true }), undefined);
+  assert.equal(sharedStart(normal, { ...trip, course: 'lake' }), undefined);
+  assert.equal(shareTrip(trip).get('stop'), '2');
+  const mission = shareTrip(trip, 5622, 'wonang');
+  assert.equal(mission.get('mission'), 'wonang');
+  assert.ok(!mission.has('stop') && !mission.has('at'));
+});
+
+test('the nearby map lists recorded shop levels separately from inferred ones', () => {
+  const entries = [['A', 'cafe', 2, 1], ['B', 'food', 1], ['C', 'store', 1, 1], ['D', 'food', 2, 1]];
+  assert.equal(directory({ address: '원앙길', tenants: entries }), '원앙길 · 1층 C · 2층 A, D · 층 미상 B');
+  assert.equal(directory({ address: '상가', tenants: [entries[1]] }), '상가 · B');
+  assert.equal(bearing({ lat: 37, lon: 127 }, { lat: 37, lon: 126 }), 270);
+});
 
 test('two voluntary journeys per course, with stable IDs and reachable, ordered goals', () => {
   assert.equal(new Set(MISSIONS.map((m) => m.id)).size, 8);
@@ -110,12 +138,13 @@ test('wardrobe, population and pace change with weather, season and time', () =>
       assert.ok(g.attributes.position.count > 0);
       assert.equal(g.attributes.position.count, g.attributes.joint.count);
       for (const a of Object.values(g.attributes)) assert.ok(a.array.every(Number.isFinite));
+      assert.ok(g.index.array.every((v) => v < g.attributes.position.count));
       g.dispose();
     }
 });
 
 test('each world keeps its measured centreline, surveyed sites, level plots and walkable paths', async (t) => {
-  const reference = { west: [30, 75, 30], spa: [23, 27, 22], river: [60, 82, 39], lake: [212, 311, 51] };
+  const reference = { west: [36, 145, 30], spa: [23, 27, 22], river: [60, 82, 39], lake: [212, 311, 51] };
   for (const [key, expected] of Object.entries(reference)) {
     await t.test(key, async (t) => {
       const raw = await readFile('public/world/' + key + '/base.bin');
@@ -143,6 +172,70 @@ test('each world keeps its measured centreline, surveyed sites, level plots and 
       const shops = pack.houses.filter((h) => h.frontage);
       const infill = pack.houses.filter((h) => h.inferred);
       assert.deepEqual([shops.length, shops.flatMap((h) => h.frontage.tenants).length, infill.length], expected);
+      if (key === 'west') await t.test('Wonang-gil shop parcels, lane changes, side streets and parking', () => {
+        for (const [s, lanes, name] of [[5590, 2, '원앙길'], [5682, 1, '원앙길'], [5900, 2, '원앙4길']]) {
+          const p = route.at(s);
+          assert.deepEqual([p.name, p.lanes, p.speed], [name, lanes, 30]);
+        }
+        for (let s = 5470; s < 6200; s++)
+          assert.ok(Math.abs(route.at(s).half - route.at(s + 1).half) < 0.2, 'abrupt taper at ' + s);
+        const { x, z } = route.points[5682], spot = startLinks(key, 5682);
+        assert.ok(Math.hypot(x - 371.83, z + 1282.25) < 0.2);
+        const coords = geographic(pack.origin, x, z);
+        assert.ok(Math.hypot((spot.lon - coords.lon) * 88900, (spot.lat - coords.lat) * 111000) < 1.4);
+        assert.equal(ground.streets.list.size, 10);
+        assert.equal(ground.streets.list.get(5711).width, 7.2);
+        assert.equal(ground.streets.list.get(-5796).width, 4.2);
+        const bays = ground.parking.bays;
+        assert.ok(bays.length > 10);
+        for (const b of bays) {
+          assert.ok(ground.parking.includes(b.x, b.z));
+          assert.ok([b.roll, b.pitch, b.y].every(Number.isFinite));
+          assert.ok(bays.every((p) => p === b || Math.hypot(b.x - p.x, b.z - p.z) > 2.5));
+        }
+        const wonang = shops.filter((h) => h.frontage.finish);
+        const tenants = wonang.flatMap((h) => h.frontage.tenants);
+        assert.equal(new Set(wonang.map((h) => h.frontage.address)).size, 27);
+        assert.equal(tenants.length, 128);
+        assert.equal(tenants.filter((t) => t[3]).length, 94);
+        assert.equal(pack.houses.filter((h) => h.adjusted).length, 27);
+        assert.equal(pack.route.buildings.filter((b) => b[8].includes('메디컬타워')).length, 0);
+        assert.equal(wonang.filter((h) => h.label?.includes('메디컬타워')).length, 1);
+        const centre = wonang.find((h) => h.frontage.address === '중앙탑면 원앙길 15');
+        assert.equal(centre.label, '이수타워');
+        assert.equal(wonang.find((h) => h.frontage.address === '중앙탑면 원앙5길 36').label, '중앙탑빌딩');
+        assert.equal(directory(centre.frontage, centre.label), '중앙탑면 원앙길 15 (이수타워) · 1층 이마트24, 마라야, 클린세탁소, 우주라이크 · 2층 국대부대찌개, 하오라이, 신두꺼비식당 · 5층 수');
+        assert.ok(ground.passes(centre.x, centre.z)[0].side < 0);
+        assert.ok(ground.parking.bays.every((b) => ground.passes(b.x, b.z)[0].side > 0));
+        for (const { frontage, ring } of new Set([...wonang, ...pack.houses.filter((h) => h.adjusted)])) {
+          for (let j = 0; j < ring.length; j += 2) {
+            const x = ring[j], z = ring[j + 1], near = ground.passes(x, z)[0];
+            if (near) assert.ok(near.out > routes.pavementDepth(near.profile), frontage?.address);
+            for (const road of ground.streets.list.values()) {
+              for (let dist = 6; dist <= road.length; dist += 2) {
+                const point = road.point(dist, 0);
+                assert.ok(Math.hypot(x - point[0], z - point[2]) > road.width / 2, frontage?.address);
+              }
+            }
+          }
+        }
+      });
+      else assert.ok(!ground.parking && !ground.streets);
+      if (key === 'west') await t.test('the auto tour stays in the right-hand lane through both tapers and bends', () => {
+        const keys = { up: false, down: false, left: false, right: false };
+        for (const model of ['lx3', 'ioniq6']) {
+          const drive = new Drive(model, 'off');
+          drive.moveTo(5470);
+          drive.auto = true;
+          for (let n = 0; n < 60 * 100 && drive.distance < 6140; n++) {
+            const before = drive.offset;
+            drive.step(keys, 1 / 60);
+            assert.ok(Math.abs(before - drive.offset) < 0.04, model + ' lateral jump');
+            assert.ok(drive.offset > 1 && drive.offset < route.at(drive.distance).half - 1, model + ' left its lane');
+          }
+          assert.ok(drive.distance >= 6140, model + ' did not reach Wonang 4-gil');
+        }
+      });
       for (const h of new Set([...shops, ...infill])) {
         if (h.frontage) {
           assert.ok(h.frontage.address && Number.isFinite(h.frontage.bearing));
@@ -153,7 +246,8 @@ test('each world keeps its measured centreline, surveyed sites, level plots and 
       }
       // Exercise the real atlas layout and mesh generation without requiring a GPU in CI.
       const noop = () => {};
-      const paint = { fillRect: noop, save: noop, restore: noop, translate: noop, scale: noop, strokeRect: noop, fillText: noop };
+      const paint = { beginPath: noop, moveTo: noop, lineTo: noop, closePath: noop, fill: noop, rect: noop, arc: noop, clip: noop,
+        createLinearGradient: () => ({addColorStop: noop}), fillRect: noop, save: noop, restore: noop, translate: noop, rotate: noop, scale: noop, strokeRect: noop, fillText: noop };
       const savedDocument = globalThis.document;
       globalThis.document = { createElement: () => ({ getContext: () => paint }) };
       let signs;
@@ -163,21 +257,32 @@ test('each world keeps its measured centreline, surveyed sites, level plots and 
         if (savedDocument) globalThis.document = savedDocument;
         else delete globalThis.document;
       }
-      const mounted = new Set();
+      const mounted = new Set(), panels = new Map();
       const panel = signs.panel.bind(signs);
       signs.panel = (m, e, name, ...rest) => {
         const before = m.i.length;
         panel(m, e, name, ...rest);
         assert.ok(m.i.length > before, name);
         mounted.add(name);
+        if (!rest[5]) panels.set(name, [rest[1], rest[3]]);
       };
       const fuel = t.mock.method(signs, 'forecourt');
       const missing = [];
       for (const h of shops) {
         const walls = new Masonry();
         mounted.clear();
+        panels.clear();
         raise(walls, h, ground, true, signs);
         for (const [name] of h.frontage.tenants) if (!mounted.has(name)) missing.push(name);
+        if (h.frontage.finish) {
+          const ys = Array.from({ length: h.ring.length / 2 }, (_, i) => ground.height(h.ring[i * 2], h.ring[i * 2 + 1]));
+          const floor = Math.min(...ys) * 0.4 + ys.reduce((a, b) => a + b) * 0.6 / ys.length;
+          for (const [name, , level] of h.frontage.tenants) {
+            const [y, size] = panels.get(name);
+            const top = 4.25 + (level - 1) * 3.45;
+            assert.ok(y - floor >= top - 2 && y - floor + size <= top + 0.08, name + ' / ' + level);
+          }
+        }
         assert.ok(walls.p.length && walls.p.every(Number.isFinite) && walls.t.every((v) => Number.isFinite(v)));
       }
       const stations = fuel.mock.calls.filter((c) => c.result).length;

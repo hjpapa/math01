@@ -1,7 +1,9 @@
 import type { House, HouseKind, Pack } from './pack';
 
 export type Trade = 'store' | 'food' | 'cafe' | 'study' | 'clinic' | 'fuel' | 'stay' | 'auto' | 'mart' | 'retail';
-export type Tenant = [name: string, trade: Trade, band: 1 | 2];
+/** The optional fourth value distinguishes a recorded floor from an inferred one. */
+export type Tenant = [name: string, trade: Trade, level: number, recorded?: 1];
+export type Finish = 'brick' | 'ink' | 'slate' | 'glass' | 'sand';
 
 export interface Frontage {
   address: string;
@@ -11,6 +13,7 @@ export interface Frontage {
   /** Outward bearing towards the nearest part of the driven road. */
   bearing: number;
   tenants: Tenant[];
+  finish?: Finish;
 }
 
 export type Garden = [x: number, z: number, bearing: number, length: number, estate: string];
@@ -20,7 +23,8 @@ interface District {
   landmarks: [index: number, name: string][];
   adjust: [index: number, x: number, z: number, kind: HouseKind, height: number, name: string][];
   infill: [x: number, z: number, angle: number, width: number, depth: number, height: number, kind: HouseKind, name: string][];
-  fronts: [index: number, x: number, z: number, address: string, bearing: number, tenants: Tenant[]][];
+  outlines?: [index: number, ...ring: number[]][];
+  fronts: [index: number, x: number, z: number, address: string, bearing: number, tenants: Tenant[], finish?: Finish][];
 }
 
 const districts = {
@@ -62,7 +66,18 @@ export async function dressDistrict(pack: Pack) {
     const h: House = { x, z, ring, height, kind, label, tone: [0.24, 0.26, 0.25], radius: Math.hypot(w, d) / 2, inferred: true };
     houses.push(h);
   }
-  for (const [i, x, z, address, bearing, tenants] of data.fronts) {
-    houses[i].frontage = { x, z, address, bearing, tenants };
+  // A few roof traces run past parcel boundaries into the pavement. Update the
+  // bounding circle too, as vegetation, traffic and the map all query this index.
+  for (const [i, ...ring] of data.outlines ?? []) {
+    const h = houses[i];
+    const xs = ring.filter((_, j) => !(j % 2)), zs = ring.filter((_, j) => j % 2);
+    h.x = (Math.min(...xs) + Math.max(...xs)) / 2;
+    h.z = (Math.min(...zs) + Math.max(...zs)) / 2;
+    h.radius = Math.max(...xs.map((x, k) => Math.hypot(x - h.x, zs[k] - h.z)));
+    h.ring = Float32Array.from(ring);
+    h.adjusted = true;
+  }
+  for (const [i, x, z, address, bearing, tenants, finish] of data.fronts) {
+    houses[i].frontage = { x, z, address, bearing, tenants, finish };
   }
 }

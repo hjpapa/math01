@@ -80,6 +80,13 @@ const ROAD_STYLES: Record<string, [number, number, number]> = {
 export const isUrbanStyle = (style: string) =>
   ['school', 'city', 'business', 'park', 'avenue', 'spring'].includes(style);
 
+/** Metres from the asphalt edge to the back kerb. The wide approach gives way
+ * to a 15 m street parcel in front of the shops. */
+export function pavementDepth(p: Profile) {
+  if (p.name === '원앙길') return Math.max(2.35, 3.6 - Math.max(0, p.half - 3.7) * 0.4);
+  return p.style === 'business' ? 2.8 : p.style === 'spring' ? 2.4 : 3.6;
+}
+
 function buildProfiles(route: Pack['route'], length: number) {
   const out: Profile[] = [],
     { sections } = route;
@@ -94,7 +101,11 @@ function buildProfiles(route: Pack['route'], length: number) {
       other = behind < ahead ? previous : next,
       [lane, shoulder, median] = ROAD_STYLES[style],
       [lane2, shoulder2, median2] = ROAD_STYLES[other[4]],
-      taper = other[2] === lanes ? 21 : Math.min(64, 31 + 10 * Math.abs(lanes - other[2])),
+      // The two-lane approach to Wonang-gil is only 66 m long. A taper must
+      // fit both adjoining sections or the width jumps at their midpoints.
+      adjacentLength = behind < ahead ? euclideanModulo(start - previous[0], length) : euclideanModulo(sections[(i + 2) % sections.length][0] - next[0], length),
+      junctionTaper = name === '원앙길' && other[1] === name && lanes !== other[2] ? 12 : 64,
+      taper = Math.max(1, Math.min((behind + ahead) / 2, adjacentLength / 2, other[2] === lanes ? 21 : 31 + 10 * Math.abs(lanes - other[2]), junctionTaper)),
       blend = 0.5 * (1 - smoothstep(Math.min(behind, ahead), 0, taper)),
       span = route.spans.find(([a, b]) => at >= a && at < b);
     out.push({

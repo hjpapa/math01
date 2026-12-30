@@ -2,7 +2,7 @@ import type { TimeOfDay } from '../engine/atmosphere';
 import type { Weather } from '../engine/sky';
 import type { Season } from '../world/pack';
 import { CARS, type CarKind } from './drive';
-import { COURSE_NAMES, LOOP_STOPS, type CourseKey } from './route';
+import { COURSES, COURSE_NAMES, LOOP_STOPS, type CourseKey } from './route';
 
 export const PAINTS = [
   { name: '귤색', hex: 0xff8609 },
@@ -54,4 +54,28 @@ export function parseTrip(saved: unknown): Trip {
   if (typeof s.paint === 'number' && PAINTS[s.paint]) trip.paint = s.paint;
   if (typeof s.departure === 'number' && LOOP_STOPS[trip.course][s.departure]) trip.departure = s.departure;
   return trip;
+}
+
+/** A shared viewpoint pins a metre of the current course for this visit only.
+ * It never changes a mission, an explicit guide destination or a saved trip. */
+export function sharedStart(q: URLSearchParams, trip: Trip) {
+  if (trip.classic || q.get('course') !== trip.course || q.has('mission') || q.has('place')) return;
+  const raw = q.get('at');
+  if (!raw || !/^\d{1,6}$/.test(raw)) return;
+  const at = Number(raw), course = COURSES[trip.course];
+  if (at >= course.length) return;
+  let departure = 0;
+  for (let i = 1; i < course.stops.length && course.stops[i][0] <= at; i++) departure = i;
+  return { at, departure };
+}
+
+export function shareTrip(trip: Trip, distance?: number, mission?: string) {
+  const q = new URLSearchParams({ course: trip.course, season: trip.season, time: trip.time, weather: trip.weather, model: trip.model, paint: String(trip.paint) });
+  if (mission) q.set('mission', mission);
+  else if (!trip.classic && Number.isFinite(distance)) {
+    const { length } = COURSES[trip.course];
+    q.set('at', String(((Math.round(distance) % length) + length) % length));
+    q.set('stop', String(sharedStart(q, trip)!.departure));
+  } else q.set('stop', String(trip.departure));
+  return q;
 }

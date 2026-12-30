@@ -93,6 +93,7 @@ export function paintTile(
   pixels: number,
   season: Season,
   anisotropy: number,
+  streets?: import('./side-streets').SideStreets,
 ): Painted {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = pixels;
@@ -289,6 +290,14 @@ export function paintTile(
       for (const side of [-1, 1]) offsetLine(g, l.points, side * (l.width / 2 - 0.45), 0.28);
     }
     g.lineCap = 'round';
+  }
+
+  if (streets) for (const street of streets.list.values()) {
+    trace(g, street.path, false);
+    g.lineWidth = street.width + 3.8;
+    g.strokeStyle = 'rgba(159,151,140,.9)';
+    g.stroke();
+    block(street.path, street.width + 5);
   }
 
   // Dusty verge beside the driven road.

@@ -1,0 +1,25 @@
+/** First layer of each facade in public/textures/facade.webp. */
+export const Skin = {
+  AptFront: 0,
+  AptRear: 4,
+  Villa: 6,
+  Upstairs: 10,
+  Office: 14,
+  House: 16,
+  Door: 18,
+  Plaster: 19,
+  Panel: 20,
+  PanelWindow: 21,
+  Shutter: 22,
+  School: 23,
+  Front: 24,
+  Pilotis: 32,
+  Lobby: 33,
+  Film: 34,
+  Tile: 35,
+  Metal: 36,
+  Number: 37,
+  // Procedural joints over the plaster tile, no additional texture layers.
+  Stone: 247,
+  Brick: 248,
+} as const;

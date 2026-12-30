@@ -388,7 +388,8 @@ export class WorldStage {
     const t = shared.uTime.value,
       shake = Math.min(1, pace * 1.1) ** 2 * (view.mode === 'hood' ? 0.0022 : 0.0011);
     if (view.mode === 'hood') {
-      camera.position.copy(at).addScaledVector(heading, 0.62);
+      // Keep the eye outside the sloping windscreen even when looking at a shop to the side.
+      camera.position.copy(at).addScaledVector(heading, spec.windshield ?? 0.62);
       camera.position.y += spec.hood + 0.03;
       const to = roadFrame(drive.distance + 16 + Math.abs(drive.speed) * 0.75),
         target = to.position.addScaledVector(to.right, drive.offset);

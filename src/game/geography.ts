@@ -1,4 +1,4 @@
-import { placeLinks, roadFrame, type MapRoute } from './route';
+import { COURSES, type CourseKey, placeLinks, roadFrame, type MapRoute } from './route';
 import type { Drive } from './drive';
 
 // Inverse Transverse Mercator, Korea 2000 / Central Belt 2010 (EPSG:5186).
@@ -46,6 +46,11 @@ export function geographic(origin: readonly number[], x: number, z: number) {
   return { lat, lon };
 }
 
+/** True north is slightly different from grid north in the survey. */
+export function bearing(from: { lat: number; lon: number }, to: { lat: number; lon: number }) {
+  return (Math.atan2((to.lon - from.lon) * Math.cos(from.lat * rad), to.lat - from.lat) / rad + 360) % 360;
+}
+
 export function locate(route: MapRoute, drive: Drive) {
   const { position, forward, right } = roadFrame(drive.distance);
   const { x, z } = position.addScaledVector(right, drive.offset);
@@ -54,7 +59,7 @@ export function locate(route: MapRoute, drive: Drive) {
   const { origin } = route.pack;
   const { lat, lon } = geographic(origin, x, z);
   const ahead = geographic(origin, x + dx * 30, z + dz * 30);
-  const heading = (Math.atan2((ahead.lon - lon) * Math.cos(lat * rad), ahead.lat - lat) / rad + 360) % 360;
+  const heading = bearing({ lat, lon }, ahead);
   const links = placeLinks(+lat.toFixed(6), +lon.toFixed(6));
   const pano =
     'https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=' +
@@ -65,4 +70,11 @@ export function locate(route: MapRoute, drive: Drive) {
     heading.toFixed(1) +
     '&pitch=-3&fov=76';
   return { x, z, lat, lon, heading, dx, dz, pano, ...links };
+}
+
+/** Before a course has loaded, interpolate the menu's ten-metre line for a shared starting point. */
+export function startLinks(key: CourseKey, at: number) {
+  const { path, origin } = COURSES[key], i = Math.floor(at / 10) * 2, j = (i + 2) % path.length, u = (at % 10) / 10;
+  const { lat, lon } = geographic(origin, path[i] + u * (path[j] - path[i]), path[i + 1] + u * (path[j + 1] - path[i + 1]));
+  return { lat, lon, ...placeLinks(+lat.toFixed(6), +lon.toFixed(6)) };
 }

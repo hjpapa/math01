@@ -15,9 +15,9 @@ import {
 import { hash2 } from '../engine/noise';
 import { shade } from '../engine/shading';
 import type { Moment } from '../engine/sky';
-import type { MapRoute } from '../game/route';
+import { pavementDepth, type MapRoute } from '../game/route';
 import { footpaths, stride, walkingWeather, type Outfit, type Walk } from './footpaths';
-import { Soup, type P3 } from './soup';
+import { Soup, tone, type P3 } from './soup';
 
 const UP = new Vector3(0, 1, 0);
 const colours: Record<Outfit, number[]> = {
@@ -28,6 +28,60 @@ const colours: Record<Outfit, number[]> = {
   mist: [0xdf692d, 0xa2925c, 0x647591, 0x9fa8ae, 0xcfba4c, 0x2c5664],
 };
 const fabric: P3 = [1, 1, 1];
+
+type Section = [height: number, centreZ: number, radiusX: number, radiusZ: number];
+
+/** Smooth elliptical sections for clothing, heads and footwear. The front faces -Z. */
+function contour(s: Soup, x: number, colour: number | P3, rows: Section[], sides = 12) {
+  const tint = typeof colour === 'number' ? tone(colour) : colour;
+  for (let i = 0; i < rows.length; i++) {
+    const [y, z, w, d] = rows[i];
+    const lower = rows[Math.max(0, i - 1)], upper = rows[Math.min(i + 1, rows.length - 1)];
+    const base = s.p.length / 3;
+    for (let j = 0; j < sides; j++) {
+      const a = j * 2 * Math.PI / sides, u = Math.sin(a), v = -Math.cos(a);
+      const nx = u / w, nz = v / d;
+      const ny = -(nx * u * (upper[2] - lower[2]) + nz * (upper[1] - lower[1] + v * (upper[3] - lower[3]))) / (upper[0] - lower[0]);
+      const len = Math.hypot(nx, ny, nz);
+      const b = s.vertex([x + u * w, y, z + v * d], [nx / len, ny / len, nz / len], tint);
+      const c = base + (j + 1) % sides;
+      if (i) s.i.push(b - sides, b, c, b - sides, c, c - sides);
+    }
+  }
+  const cap = s.p.length / 3 - sides, bottom = cap - (rows.length - 1) * sides;
+  for (let i = 1; i < sides - 1; i++) s.i.push(cap, cap + i + 1, cap + i, bottom, bottom + i, bottom + i + 1);
+}
+
+function face(s: Soup, variant: number, skin: number, hair: number, hood: boolean, summer: boolean) {
+  contour(s, 0, skin, [
+    [1.485, -0.087, 0.031, 0.039], [1.51, -0.074, 0.059, 0.068],
+    [1.562, -0.051, 0.082, 0.098], [1.608, -0.048, 0.085, 0.103],
+    [1.661, -0.041, 0.079, 0.091], [1.696, -0.034, 0.049, 0.062],
+  ]);
+  contour(s, 0, hair, [
+    [1.53, 0.015, 0.067, 0.044], [1.59, 0.008, 0.085, 0.062], [1.649, -0.003, 0.094, 0.078],
+  ]);
+  contour(s, 0, hair, [
+    [1.632, -0.04, 0.093, 0.113], [1.675, -0.036, 0.089, 0.101],
+    [1.706, -0.03, 0.061, 0.073], [1.718, -0.026, 0.027, 0.03],
+  ]);
+  const glasses = summer && variant === 0;
+  for (const k of [-1, 1]) {
+    s.tube([k * 0.081, 1.546, -0.045], [k * 0.083, 1.587, -0.044], 0.011, 0.016, skin, 6, true);
+    s.tube([k * 0.078, 1.58, -0.082], [k * 0.074, 1.654, -0.08], 0.011, 0.027, hair, 6, true);
+    const angle = -k * 0.42;
+    s.box([k * 0.034, 1.59, -0.142], glasses ? 0.06 : 0.022, glasses ? 0.033 : 0.006, 0.009, glasses ? 0x21313b : 0x50342e, angle);
+    s.box([k * 0.034, 1.605, -0.143], 0.031, 0.005, 0.007, hair, angle);
+    if (glasses) s.beam([k * 0.062, 1.598, -0.133], [k * 0.088, 1.588, -0.045], 0.006, 0.006, hair);
+  }
+  if (glasses) s.box([0, 1.593, -0.158], 0.025, 0.007, 0.006, hair);
+  s.tube([0, 1.554, -0.157], [0, 1.59, -0.145], 0.011, 0.006, skin, 6, true);
+  s.box([0, 1.531, -0.146], 0.029, 0.004, 0.005, 0x93594c);
+  if (variant === 1 && !hood) {
+    contour(s, 0, hair, [[1.372, 0.124, 0.029, 0.021], [1.46, 0.106, 0.044, 0.041], [1.562, 0.082, 0.034, 0.034], [1.61, 0.052, 0.036, 0.041]], 8);
+    s.tube([0, 1.559, 0.08], [0, 1.574, 0.074], 0.038, 0.039, 0x452e33, 8);
+  }
+}
 
 /** A curved, ribbed eight-panel canopy. The handle ends at the raised hand. */
 function umbrella(s: Soup, variant: number) {
@@ -82,11 +136,21 @@ export function walkerGeometry(outfit: Outfit, variant: number) {
   };
   const torso = brolly ? 0x454f60 : fabric;
   // hips, waist, chest and neck
-  s.tube([0, 0.81, 0], [0, 0.99, 0], 0.154, 0.135, jeans, 10, true);
-  s.tube([0, cold ? 0.68 : hood ? 0.73 : 0.87, 0.005], [0, 1.04, 0], jacket * 1.1, jacket * 0.9, torso, 12, true);
-  s.tube([0, 1.036, 0], [0, 1.345, -0.018], jacket * 0.91, jacket * 1.05, torso, 12, true);
-  s.tube([0, 1.34, -0.018], [0, 1.445, -0.032], jacket * 1.05, 0.093, torso, 12, true);
+  contour(s, 0, jeans, [[0.805, 0, 0.143, 0.09], [0.88, 0.008, 0.169, 0.124], [1, 0, 0.143, 0.111]]);
+  contour(s, 0, torso, [
+    [cold ? 0.68 : hood ? 0.73 : 0.876, 0.005, jacket * 1.12, jacket * 0.86],
+    [1.042, 0, jacket * (variant === 1 ? 0.85 : 0.92), jacket * 0.76],
+    [1.233, -0.011, jacket, jacket * 0.835], [1.348, -0.02, jacket * 1.102, jacket * 0.762],
+    [1.386, -0.021, jacket * 1.014, jacket * 0.68], [1.437, -0.036, 0.082, 0.08],
+  ]);
   s.tube([0, 1.39, -0.026], [0, 1.535, -0.044], 0.062, 0.055, skin, 9);
+  if (sunny) {
+    contour(s, 0, variant === 1 ? 0xf0edda : 0x394253, [[1.428, -0.036, 0.101, 0.09], [1.45, -0.038, 0.069, 0.068]]);
+  } else if (!cold) {
+    const zip = 0x35363b;
+    s.beam([0, hood ? 0.74 : 0.88, 0.004 - jacket * 0.86], [0, 1.23, -jacket * 0.84 - 0.012], 0.012, 0.009, zip);
+    s.beam([0, 1.23, -jacket * 0.84 - 0.012], [0, 1.412, -jacket * 0.75 - 0.024], 0.012, 0.009, zip);
+  }
   if (cold) {
     for (let j = 0; j < 5; j++) {
       const h = 0.745 + j * 0.122,
@@ -98,12 +162,7 @@ export function walkerGeometry(outfit: Outfit, variant: number) {
   } else if (fog || hood) {
     for (const h of [1.06, 1.31]) s.tube([0, h, -0.01], [0, h + 0.041, -0.012], jacket * 1.07, jacket * 1.07, 0xf1e797, 10, true);
   }
-  // Face, fringe, hats and hair have their own colours even with very bright rain gear.
-  s.tube([0, 1.492, -0.047], [0, 1.586, -0.052], 0.066, 0.103, skin, 12, true);
-  s.tube([0, 1.58, -0.052], [0, 1.676, -0.043], 0.103, 0.095, skin, 12, true);
-  s.tube([0, 1.62, -0.033], [0, 1.718, -0.031], 0.117, 0.064, hair, 12, true);
-  s.tube([0, 1.537, 0.014], [0, 1.655, 0.01], 0.069, 0.089, hair, 10, true);
-  if (variant === 1 && !hood) s.tube([0, 1.57, 0.062], [0, 1.415, 0.108], 0.056, 0.042, hair, 7, true);
+  face(s, variant, skin, hair, hood, sunny);
   if (cold || hood) {
     const hat = hood ? fabric : variant === 1 ? 0xe9c8aa : 0x39475b;
     s.tube([0, 1.616, -0.031], [0, 1.74, -0.038], 0.128, 0.067, hat, 11, true);
@@ -111,8 +170,8 @@ export function walkerGeometry(outfit: Outfit, variant: number) {
     if (hood) s.tube([0, 1.385, 0.041], [0, 1.64, 0.011], 0.149, 0.131, hat, 10, true);
     else if (variant === 1) s.tube([0, 1.733, -0.038], [0, 1.79, -0.038], 0.045, 0.025, 0xeae4da, 8, true);
   } else if ((sunny && variant !== 1) || (!brolly && variant === 0)) {
-    s.tube([0, 1.617, -0.05], [0, 1.72, -0.04], 0.12, 0.065, 0xddddcb, 9, true);
-    s.box([0, 1.627, -0.16], 0.154, 0.018, 0.15, 0xddd9c5);
+    contour(s, 0, 0xddddcb, [[1.623, -0.043, 0.103, 0.121], [1.689, -0.042, 0.095, 0.112], [1.724, -0.041, 0.052, 0.068]]);
+    contour(s, 0, 0xddd9c5, [[1.621, -0.162, 0.086, 0.07], [1.632, -0.163, 0.088, 0.071]]);
   }
   if (variant === 0 && !brolly) {
     s.box([0, 1.165, 0.177], 0.282, 0.403, 0.154, 0x283644);
@@ -127,8 +186,8 @@ export function walkerGeometry(outfit: Outfit, variant: number) {
     s.tube([x, 0.89, 0], [x, 0.448, -0.021], cold ? 0.094 : 0.082, 0.065, jeans, 9, true);
     s.tube([x, 0.466, -0.021], [x, 0.079, 0.014], 0.065, 0.042, shorts ? skin : jeans, 8, true);
     if (cold || wet) s.tube([x, 0.05, 0.01], [x, 0.202, 0.01], 0.056, 0.061, boot, 8, true);
-    s.box([x, 0.066, -0.046], 0.115, 0.084, 0.24, boot);
-    s.box([x, 0.019, -0.046], 0.119, 0.03, 0.245, 0x302e2d);
+    contour(s, x, boot, [[0.025, -0.047, 0.059, 0.13], [0.065, -0.049, 0.057, 0.123], [0.091, -0.02, 0.052, 0.09], [0.124, 0.009, 0.05, 0.061]], 10);
+    contour(s, x, cold || wet ? 0x302e2d : 0xd7d4cd, [[0.002, -0.044, 0.057, 0.125], [0.031, -0.047, 0.061, 0.133]], 10);
     mark(k);
     const held = brolly && k === 1,
       sleeve = held ? -0.046 : 0;
@@ -136,10 +195,11 @@ export function walkerGeometry(outfit: Outfit, variant: number) {
       wrist: P3 = held ? [0.164, 1.14, -0.22] : [k * 0.209, 0.864, -0.078];
     const w = cold || wet ? 0.07 : 0.056;
     s.tube([k * 0.16, 1.36, -0.015], elbow, w * 1.22, w, torso, 8, true);
+    s.tube([k * 0.16, 1.354, -0.015], [k * 0.149, 1.395, -0.016], w * 1.236, w * 0.82, torso, 9, true);
     s.tube(elbow, wrist, w * 0.96, w * 0.78, sunny ? skin : torso, 8, true);
     s.tube(wrist, [wrist[0], wrist[1] - 0.079, wrist[2] - 0.008], 0.045, 0.031, cold ? 0x342c27 : skin, 7, true);
     if (variant === 1 && !held && !brolly && k === 1) {
-      s.tube(wrist, [0.233, 0.665, -0.065], 0.018, 0.013, 0xa07c52, 5);
+      for (const dir of [-1, 1]) s.tube([0.21, 0.816, -0.079], [0.234, 0.715, -0.063 + dir * 0.065], 0.008, 0.008, 0x855b39, 5);
       s.box([0.24, 0.618, -0.06], 0.097, 0.229, 0.201, 0xc7b498);
     }
     mark(held ? 0 : k * 2);
@@ -162,13 +222,15 @@ const animate = (s: string) =>
       float foot = 1.-smoothstep(.09,.88,position.y);
       float knee = 1.-smoothstep(.0,.39,abs(position.y-.45));
       transformed.z -= .285*stepLength*foot + .105*knee*lift;
-      transformed.y += (.09*lift+.017*stepLength*stepLength)*foot;
+      transformed.y += (.089*lift+.011*stepLength*stepLength)*foot;
+      transformed.y -= (position.z+.046)*.22*lift*foot;
     } else if(abs(joint)>1.){
       float wrist=1.-smoothstep(.82,1.37,position.y);
       transformed.z+=.219*stepLength*wrist;
       transformed.y+=.043*stepLength*stepLength*wrist;
     }
     transformed.y += .023*(1.-gait.x*gait.x)*(1.-leg);
+    transformed.x += .014*gait.y*(1.-leg);
   `,
   );
 const maxWalkers = 48;
@@ -252,7 +314,7 @@ export class Pedestrians {
         f = at - lo;
       const p = route.profiles[lo],
         dir = route.tangents[lo];
-      const width = p.style === 'spring' ? 2.12 : p.style === 'business' ? 2.43 : 3.18;
+      const width = pavementDepth(p) - (p.style === 'spring' ? 0.28 : p.style === 'business' ? 0.37 : 0.42);
       const side = walk.side * (p.half + Math.min(walk.offset, width));
       this.pos.lerpVectors(route.points[lo], route.points[hi], f);
       this.pos.x -= dir.z * side;

@@ -18,6 +18,8 @@ export interface CarSpec {
   voice: number;
   /** Eye height on the bonnet, and how much taller than the coupe the body is. */
   hood: number;
+  /** Forward position of the base of the windscreen, in metres from the car centre. */
+  windshield?: number;
   lift: number;
   /** How readily the body leans and dips. */
   soft: number;
@@ -32,6 +34,7 @@ export const CARS: Record<CarKind, CarSpec> = {
     turn: 0.74,
     voice: 0.72,
     hood: 1.61,
+    windshield: 1.2,
     lift: 0.49,
     soft: 1.31,
     size: { long: 5.06, wide: 1.98 },
@@ -44,6 +47,7 @@ export const CARS: Record<CarKind, CarSpec> = {
     turn: 0.98,
     voice: 1,
     hood: 1.24,
+    windshield: 1.28,
     lift: 0.1,
     soft: 0.83,
     size: { long: 4.855, wide: 1.88 },

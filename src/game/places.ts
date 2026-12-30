@@ -178,12 +178,12 @@ export const PLACES: Place[] = [
   },
   {
     id: 'new-town', course: 'west', name: '서충주신도시', english: 'Seochungju New Town', kind: '도시',
-    from: 5450, to: 5950, x: 365, z: -1144,
+    from: 5450, to: 5950, x: 392, z: -1267,
     lead: '일터와 집이 함께 자라는 충주의 새 도시',
     story: '충주기업도시와 첨단산업단지, 메가폴리스 세 산업단지를 품고 자라는 계획도시입니다. 넓은 길과 공원, 새 아파트가 들어서며 충주의 서쪽 풍경을 바꾸고 있습니다.',
-    tip: '중앙탑과 탄금호까지 차로 가까워 함께 둘러보기 좋습니다.',
+    tip: '기업도시로에서 원앙길로 꺾으면 왼쪽으로 상가 간판이 이어집니다. 오른쪽 주차장을 지나면 코아루 더테라스 정류장이 보입니다.',
     best: '여름 · 노을', search: '서충주신도시',
-    orbit: { far: 360, up: 120, from: 140, sweep: 44, aim: 16, fov: 46 },
+    orbit: { far: 46, up: 25, from: 153, sweep: 32, aim: 6.5, fov: 48, shift: [-22, -26] },
   },
 ];
 

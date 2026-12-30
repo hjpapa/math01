@@ -76,8 +76,12 @@ export class Precipitation {
           ${FRAGMENT_LIB}
           void main(){
             vec3 lit = uMist*(uSnow>.5?3.1:2.1)+uLamp*.10*localLight(vWorld).x+headlight(vWorld)*(uSnow>.5?.10:.045);
-            float shape = uSnow>.5 ? smoothstep(1.,.15,length(vec2(q.x,q.y*2.-1.))) : (1.-q.x*q.x)*smoothstep(0.,.25,q.y)*smoothstep(1.,.6,q.y);
-            gl_FragColor = vec4(lit,shape*vFade*uStrength*(1.-uInside));
+            // MSAA can evaluate a subpixel streak outside its quad. Extrapolated
+            // coordinates must never make the blend weight negative.
+            float shape = uSnow>.5
+              ? 1.-smoothstep(.15,1.,length(vec2(q.x,q.y*2.-1.)))
+              : max(0.,1.-q.x*q.x)*smoothstep(0.,.25,q.y)*(1.-smoothstep(.6,1.,q.y));
+            gl_FragColor = vec4(lit,clamp(shape*vFade*uStrength*(1.-uInside),0.,1.));
           }`,
       }),
     );

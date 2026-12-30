@@ -1,6 +1,6 @@
 import { BufferGeometry, CylinderGeometry, InstancedBufferAttribute } from 'three';
 import { SURFACES } from './finish';
-import { flatten, shell, type Model, type Surface } from './shell';
+import { buildModel, flatten, shell, type Kind, type Model, type Surface } from './shell';
 
 const PLANS: { body: [number, number][]; cabin: [number, number][]; width: number; high: number }[] = [
   {
@@ -48,8 +48,24 @@ export function compact(shape: number, instances: number) {
       wheels: axles.flatMap((z) => [-1, 1].map((s) => ({ x: s * (width / 2 - 0.12), y: r, z, side: s, scale: 1 }))),
       radius: r, length: back - front, width,
     },
-    g = flatten(model, { ...SURFACES, livery: { tone: [1, 1, 1], look: [0.4, 0.28, 1, 1] } }),
-    blank = (size: number) => new InstancedBufferAttribute(new Float32Array(instances * size), size);
+    g = flatten(model, { ...SURFACES, livery: { tone: [1, 1, 1], look: [0.4, 0.28, 1, 1] } });
+  return parkedGeometry(g, instances);
+}
+
+/** Reuse the low-detail traffic models where the driver can pull up right beside a bay. */
+export function parkedModel(kind: Kind, instances: number, detail: number) {
+  // Retain enough subdivisions around wheel arches and windscreens at pavement distance.
+  const model = buildModel(kind, detail);
+  const g = flatten(model, SURFACES);
+  for (const geometry of [...model.body.values(), ...model.wheel.values()]) geometry.dispose();
+  const vehicle = parkedGeometry(g, instances);
+  const boards = vehicle.getAttribute('iBoard');
+  for (let i = 0; i < instances; i++) boards.setX(i, kind === 'porter' ? 5 : i % 4);
+  return vehicle;
+}
+
+function parkedGeometry(g: BufferGeometry, instances: number) {
+  const blank = (size: number) => new InstancedBufferAttribute(new Float32Array(instances * size), size);
   g.setAttribute('iTone', blank(3));
   g.setAttribute('iLight', blank(4));
   g.setAttribute('iBoard', blank(4));

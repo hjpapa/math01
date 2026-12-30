@@ -12,34 +12,15 @@ import {
 import { clamp, hash2 } from '../engine/noise';
 import type { Quality } from '../engine/quality';
 import { shade } from '../engine/shading';
-import { ShopSigns, PRINT, type Wall as Edge } from './frontage';
+import { arcade, terraces } from './arcade';
+import { Skin } from './skins';
+import { ShopSigns, PRINT, WINDOW, type Wall as Edge } from './frontage';
 import type { Ground } from './ground';
 import { HouseKind, type House } from './pack';
 import { TILE, type TileIndex } from './paint';
 import { loadLayers } from './terrain';
 
-/** First layer of each facade in public/textures/facade.webp. */
-export const Skin = {
-  AptFront: 0,
-  AptRear: 4,
-  Villa: 6,
-  Upstairs: 10,
-  Office: 14,
-  House: 16,
-  Door: 18,
-  Plaster: 19,
-  Panel: 20,
-  PanelWindow: 21,
-  Shutter: 22,
-  School: 23,
-  Front: 24,
-  Pilotis: 32,
-  Lobby: 33,
-  Film: 34,
-  Tile: 35,
-  Metal: 36,
-  Number: 37,
-} as const;
+export { Skin } from './skins';
 
 type RGB = [number, number, number];
 type P = [number, number, number];
@@ -182,16 +163,34 @@ export class FacadeMaterial {
               if (vSkin.x >= ${PRINT}.0) {
                 vec3 panel = texture2D(uPrint, vUv).rgb;
                 diffuseColor.rgb = panel;
-                signLight = panel * (.09 + uNight.z * 1.65) * vSkin.z;
+                if (vSkin.x == ${WINDOW}.0) {
+                  glass = .88;
+                  signLight = panel * (uNight.z > 0. ? 1.6 * uNight.z : .25);
+                } else signLight = panel * (uNight.z > 0. ? 1.32 * uNight.z : .09) * vSkin.z;
               } else {
               vec2 cell = floor(vUv), q = fract(vUv);
               q.y = 1.-q.y;
               float seed = vSkin.z, d = dice(cell+seed*3.7);
               float layer = floor(vSkin.x+.5)+floor(d*.999*floor(vSkin.y+.5));
+              bool masonry = vSkin.x >= ${Skin.Stone}.0;
+              if (masonry) layer = ${Skin.Plaster}.0;
               vec2 gx = dFdx(vUv)*vec2(1.,-1.), gy = dFdy(vUv)*vec2(1.,-1.);
               vec3 c = textureGrad(uFacade,vec3(q,layer),gx,gy).rgb;
               vec3 m = textureGrad(uRelief,vec3(q,layer),gx,gy).rgb;
               c *= c*(c*.25+.75);
+              if (masonry) {
+                bool brick = vSkin.x == ${Skin.Brick}.0;
+                vec2 scale = brick ? vec2(16.,42.) : vec2(4.,6.);
+                vec2 p = vUv * scale;
+                vec2 footprint = max(fwidth(p),vec2(.0001));
+                if (brick) p.x += mod(floor(p.y),2.)*.5;
+                vec2 edge = .5-abs(fract(p)-.5);
+                vec2 joint = vec2(1.)-smoothstep(vec2(0.),footprint,edge-(brick ? vec2(.012,.033) : vec2(.002,.004)));
+                float grout = max(joint.x,joint.y)*(1.-smoothstep(.15,.74,max(footprint.x,footprint.y)));
+                float value = dice(floor(p)+seed);
+                c *= 1.+(value-.5)*(brick ? .24 : .078);
+                c *= 1. - grout * (brick ? .32 : .39);
+              }
               glass = smoothstep(.6,.9,m.b);
               float glow = smoothstep(.08,.4,m.b)*(1.-smoothstep(.45,.6,m.b));
               relief = vec3(m.xy*2.-1.,0.);
@@ -373,6 +372,16 @@ export function raise(m: Masonry, h: House, ground: Ground, detailed: boolean, s
     paint = PAINTS[Math.floor(dice(9) * PAINTS.length)];
 
   const street = h.frontage && signs?.wall(h, edges);
+  if (street && h.frontage.finish) {
+    const parapet = arcade(m, h, edges, street, floor, foot, seed, signs, ground);
+    flat(top, parapet, false);
+    return;
+  }
+  if (h.kind === HouseKind.Apartment && h.label === '코아루 더테라스') {
+    const parapet = terraces(m, h, edges, floor, foot, seed, signs, ground);
+    flat(top, parapet);
+    return;
+  }
   if (street && signs.forecourt(m, h, street, floor)) return;
   if (street) signs.frontage(m, h, street, floor, h.height, detailed);
   if (signs && h.label && h.kind !== HouseKind.Apartment) {

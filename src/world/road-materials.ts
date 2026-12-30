@@ -141,7 +141,9 @@ export class RoadMaterials {
           ),
       },
     );
-    this.concrete = shade(new MeshStandardMaterial({ ...both, roughness: 0.88 }), {
+    const concrete = new MeshStandardMaterial({ ...both, roughness: 0.88 });
+    Object.assign(concrete, { defines: { STANDARD: '', USE_UV: '' } });
+    this.concrete = shade(concrete, {
       id: 'concrete',
       uniforms: { uSurface: { value: surface.concrete }, uSurfaceNormal: { value: surface.concreteNormal } },
       fragment: (s) =>
@@ -156,6 +158,22 @@ export class RoadMaterials {
               vec3 a = texture2D(uSurface,uv*.27).rgb; a *= a;
               float big = soft(uv*.31)*.6+soft(uv*1.7)*.4;
               diffuseColor.rgb *= a*2.55*(.80+.36*big);
+              if (vUv.x < 0.) {
+                // Staggered paving stones and 300 mm tactile blocks with four guide bars.
+                vec2 metre = vec2(-vUv.x, vUv.y);
+                bool guide = metre.x >= 1.5 && metre.x < 1.8;
+                vec2 block = metre / (guide ? vec2(.3) : vec2(.15,.30));
+                vec2 pixel = max(fwidth(block),vec2(.0001));
+                float detail = 1.-smoothstep(.15,.84,max(pixel.x,pixel.y));
+                if (!guide) block.y += .5 * mod(floor(block.x),2.);
+                vec2 joint = 1.-smoothstep(vec2(.0),pixel,.5-abs(fract(block)-.5)-vec2(.011,.007));
+                float tone = 1. + .16 * (hash1(floor(block))-.5) - .28 * max(joint.x,joint.y);
+                if (guide) {
+                  float bar = abs(fract(block.x * 4.)-.5);
+                  tone += .18 * (1.-smoothstep(.14,.21,bar)) - .15 * (1.-smoothstep(.0,.095,abs(bar-.22)));
+                }
+                diffuseColor.rgb *= mix(1.,tone,detail);
+              }
               // Rain streaks below edges.
               if (q.y<.6) diffuseColor.rgb *= 1.-.28*smoothstep(.55,.9,soft(vec2(uv.x*2.6,uv.y*.17)));
               vec3 g = texture2D(uSurfaceNormal,uv*.27).rgb*2.-1.;

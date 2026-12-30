@@ -1,7 +1,7 @@
 import { Group, Vector3, type Material, type Mesh } from 'three';
 import { hash2, noise2 } from '../engine/noise';
 import type { Quality } from '../engine/quality';
-import { innerLane, isUrbanStyle, type MapRoute, type Profile } from '../game/route';
+import { innerLane, isUrbanStyle, pavementDepth, type MapRoute, type Profile } from '../game/route';
 import type { Ground } from './ground';
 import type { Span } from './pack';
 import type { RoadMaterials } from './road-materials';
@@ -207,6 +207,7 @@ export class Highway {
       stations: number[] = [from],
       cuts = new Set<number>();
     for (const [a, b] of route.pack.route.spans) cuts.add(a).add(b);
+    if (this.ground.parking) cuts.add(this.ground.parking.at - 3).add(this.ground.parking.at + 3);
     for (let s = from; s < to; ) {
       const bend = Math.max(Math.abs(route.curvature[s]), Math.abs(route.curvature[(s + 4) % route.length]));
       let next = s + (bend > 0.0035 || route.counter.has(s) ? 2 : 4);
@@ -226,6 +227,8 @@ export class Highway {
     }
     this.cables = new WireSoup();
     const mine = (s: number) => s >= from && s < to;
+    const parking = this.ground.parking;
+    if (parking && mine(parking.at)) parking.build(soups, this.sheet);
     for (let s = from - (from % 4); s < to; s += 4) if (s >= from) this.furniture(soups, s);
     for (const b of this.branches) if (mine(b.at)) this.junction(soups, b);
     for (const s of this.signs) if (mine(s.at)) this.guide(soups, s.at, s.name, s.kind);
@@ -287,11 +290,11 @@ export class Highway {
     soup.quad(a.at(sa - width / 2, y), a.at(sa + width / 2, y), b.at(sb + width / 2, y), b.at(sb - width / 2, y), color, undefined, n);
   }
 
-  private run(soup: Soup, a: Frame, b: Frame, p: Profile, q: Profile, side: number, x0: number, y0: number, x1: number, y1: number, color: number | P3, shade = 1) {
+  private run(soup: Soup, a: Frame, b: Frame, p: Profile, q: Profile, side: number, x0: number, y0: number, x1: number, y1: number, color: number | P3, shade = 1, end0 = x0, end1 = x1) {
     const c0 = a.at(side * (p.half + x0), y0),
       c1 = a.at(side * (p.half + x1), y1),
-      c2 = b.at(side * (q.half + x1), y1),
-      c3 = b.at(side * (q.half + x0), y0);
+      c2 = b.at(side * (q.half + end1), y1),
+      c3 = b.at(side * (q.half + end0), y0);
     // Mirrored for the left, so that faces keep looking up and towards the road.
     if (side > 0) soup.quad(c0, c1, c2, c3, color, undefined, undefined, shade);
     else soup.quad(c1, c0, c3, c2, color, undefined, undefined, shade);
@@ -300,7 +303,9 @@ export class Highway {
   private markings(paint: Soup, a: Frame, b: Frame, p: Profile, q: Profile, sides: readonly number[]) {
     const s = a.distance,
       { route } = this;
-    if (sides.length === 2 && p.median < 0.13 && !elevated(p)) {
+    if (p.name === '원앙길' && p.lanes === 1) {
+      this.stripe(paint, a, b, 0, 0, 0.16, YELLOW);
+    } else if (sides.length === 2 && p.median < 0.13 && !elevated(p)) {
       // Single centre line: broken where overtaking is allowed.
       if (!route.passing[route.index(s)] || s % 12 < 6) this.stripe(paint, a, b, 0, 0, 0.15, YELLOW);
     } else
@@ -315,8 +320,8 @@ export class Highway {
             y = q.median + q.lane * k;
           if (x + 0.82 < p.half - p.shoulder && y + 0.82 < q.half - q.shoulder) this.stripe(paint, a, b, side * x, side * y, 0.13, WHITE);
         }
-      if (!this.mouth(s, side, 0.5))
-        this.stripe(paint, a, b, side * (p.half - p.shoulder + 0.06), side * (q.half - q.shoulder + 0.06), 0.15, WHITE);
+      if (!this.mouth(s, side, 0.5) && !this.driveway(s, side))
+        this.stripe(paint, a, b, side * (p.half - p.shoulder + 0.06), side * (q.half - q.shoulder + 0.06), 0.15, p.name === '원앙길' ? YELLOW : WHITE);
     }
     // Rumble strips and red paving for school zones.
     if (p.style === 'school' && s % 145 < 35)
@@ -360,6 +365,7 @@ export class Highway {
       if (elevated(p)) continue;
       const open = this.mouth(s, side) || this.mouth(b.distance, side);
       if (paved(p)) {
+        if (this.driveway(s, side)) continue;
         if (open) {
           this.run(concrete, a, b, p, q, side, 0, -0.01, 0.6, -0.5, 0x8a867c);
           continue;
@@ -429,10 +435,15 @@ export class Highway {
     }
   }
 
+  private driveway(s: number, side: number) {
+    const lot = this.ground.parking;
+    return side === 1 && lot && s >= lot.at - 3 && s < lot.at + 3;
+  }
+
   private pavement(soups: Record<SoupName, Soup>, a: Frame, b: Frame, p: Profile, q: Profile, side: number) {
     const s = a.distance,
       { concrete } = soups,
-      depth = p.style === 'business' ? 2.8 : p.style === 'spring' ? 2.4 : 3.6,
+      depth = pavementDepth(p), endDepth = pavementDepth(q),
       long = s % 2 < 1 ? 1 : 0.94;
     this.run(concrete, a, b, p, q, side, 0, -0.004, 0.34, 0.0, 0xb9b6ad); // gutter
     this.run(concrete, a, b, p, q, side, 0.34, 0.0, 0.37, 0.15, KERB, 0.92);
@@ -441,11 +452,19 @@ export class Highway {
     const warm = p.style === 'park' || p.style === 'spring',
       block = warm ? [0.42, 0.3, 0.23] : [0.38, 0.375, 0.36];
     const mixTone = 0.93 + 0.14 * hash2(Math.floor(s / 4), side);
-    this.run(concrete, a, b, p, q, side, 0.55, 0.15, 1.5, 0.152, block.map((v) => v * mixTone * long) as P3);
-    this.run(concrete, a, b, p, q, side, 1.5, 0.156, 1.8, 0.156, [0.55, 0.36, 0.06]);
-    this.run(concrete, a, b, p, q, side, 1.8, 0.152, depth, 0.155, block.map((v) => v * mixTone * (warm ? 1 : 1.12)) as P3);
-    this.run(concrete, a, b, p, q, side, depth, 0.155, depth + 0.14, 0.16, KERB);
-    this.run(concrete, a, b, p, q, side, depth + 0.14, 0.16, depth + 0.16, -0.5, KERB, 0.7);
+    // Negative U identifies footway paving in the concrete shader. Use metres
+    // from the gutter and along the course so the joints run round the bends.
+    const paving = (left: number, right: number, h0: number, h1: number, tint: P3, end = right) =>
+      concrete.quad(
+        a.at(side * (p.half + left), h0), a.at(side * (p.half + right), h1),
+        b.at(side * (q.half + end), h1), b.at(side * (q.half + left), h0), tint,
+        [-left, a.distance, -right, a.distance, -end, b.distance, -left, b.distance], [0, 1, 0],
+      );
+    paving(0.55, 1.5, 0.15, 0.152, block.map((v) => v * mixTone * long) as P3);
+    paving(1.5, 1.8, 0.156, 0.156, [0.55, 0.36, 0.06]);
+    paving(1.8, depth, 0.152, 0.155, block.map((v) => v * mixTone * (warm ? 1 : 1.12)) as P3, endDepth);
+    this.run(concrete, a, b, p, q, side, depth, 0.155, depth + 0.14, 0.16, KERB, 1, endDepth, endDepth + 0.14);
+    this.run(concrete, a, b, p, q, side, depth + 0.14, 0.16, depth + 0.16, -0.5, KERB, 0.7, endDepth + 0.14, endDepth + 0.16);
     if (p.style === 'school' && !this.nearJunction(s, 11) && !this.stops.some(([at, dir]) => dir === side && this.apart(at, s) < 8)) {
       // Yellow guard rail along the school frontage. Keep the tactile strip clear.
       const lead = side * (p.half + 0.65),
@@ -686,7 +705,8 @@ export class Highway {
       if (side === 1 && s % 48 === 0 && route.key !== 'west' && ['village', 'spring', 'cherry', 'valley', 'business', 'lake'].includes(p.style)) this.pole(soups, frame(), p);
     }
     if (p.span) return;
-    if (s % 480 === 20 && !this.mouth(s, 1, 4)) {
+    if (route.key === 'west' && (p.name === '원앙길' || p.name === '원앙4길')) this.shoppingStreet(soups, frame(), p);
+    if ((s % 480 === 20 || (route.key === 'west' && s === 5604)) && !this.mouth(s, 1, 4)) {
       const x = p.half + 0.78,
         g = frame();
       soups.steel.tube(g.at(x, -1), g.at(x, 2.9), 0.045, 0.045, 0xb6bcbe, 7);
@@ -706,6 +726,42 @@ export class Highway {
         x = p.half + 0.9;
       soups.steel.tube(g.at(x, -1), g.at(x, 2.9), 0.045, 0.045, 0xb6bcbe, 7);
       this.plate(soups, g, x, 2.3, 0.9, 0.9, this.sheet.warning(s % 1440 < 720 ? 'curve' : 'fall'), -0.06);
+    }
+  }
+
+  private shoppingStreet(soups: Record<SoupName, Soup>, f: Frame, p: Profile) {
+    const { paint, steel, props } = soups, s = f.distance;
+    // Street names at the first open kerb before a turn. Keep the upper half of
+    // the sign clear of foliage and the lower half above pedestrian head height.
+    const street = s === 5596 ? '원앙1길' : s === 5648 ? '원앙길' : s === 5852 ? '원앙4길' : s === 6032 ? '원앙9길' : '';
+    if (street) {
+      const side = s === 5596 ? -1 : 1, x = side * (p.half + 0.89);
+      steel.tube(f.at(x, 0.13), f.at(x, 3.75), 0.056, 0.048, 0x616b71, 8, true);
+      this.plate(soups, f, x - side * 0.69, 3.05, 2.15, 0.61, this.sheet.guide(street, 'street'), -0.09);
+    }
+    for (const side of SIDES) {
+      if (this.mouth(s, side) || this.driveway(s, side)) continue;
+      if (s % 24 === (side > 0 ? 4 : 16)) {
+        // Slots in the cast-iron drain cover follow the slope of the gutter.
+        const cover = (a: number, b: number, y: number, c: number) => {
+          const l = (p.half + 0.015) * side, r = (p.half + 0.31) * side;
+          steel.quad(f.at(l, y, a), f.at(r, y, a), f.at(r, y, b), f.at(l, y, b), c, undefined, [0,1,0]);
+        };
+        cover(-0.38, 0.38, 0.009, 0x303539);
+        for (let j = -4; j <= 4; j++) cover(j * 0.075, j * 0.075 + 0.031, 0.016, 0x878d8d);
+      }
+      if (this.mouth(s, side, 5.8) && !this.lampHere(s, side) && !street) {
+        const x = (p.half + 0.86) * side;
+        steel.tube(f.at(x, -0.46), f.at(x, 0.99), 0.091, 0.084, 0x34393e, 7, true);
+        for (const y of [0.8, 0.89]) props.tube(f.at(x, y), f.at(x, y + 0.047), 0.091, 0.091, 0xffc623, 7);
+      }
+    }
+    // Advance diamond on the one-lane approach to the crossing.
+    if (s === 5676 || s === 5828) {
+      const x = innerLane(p);
+      for (const sign of SIDES) for (const dir of SIDES) {
+        paint.quad(f.at(x, 0.016, 2.75 * dir), f.at(x + 0.84 * sign, 0.016), f.at(x + 0.67 * sign, 0.016), f.at(x, 0.016, 2.18 * dir), WHITE, undefined, [0,1,0]);
+      }
     }
   }
 
@@ -838,18 +894,30 @@ export class Highway {
       { ground } = this,
       { asphalt, paint, concrete } = soups,
       half = p.half,
+      street = ground.streets?.list.get(at * side),
       flare = (x: number) => width / 2 + (x < 6 ? 2.6 * (1 - x / 6) ** 2 : 0),
       place = (x: number, z: number): P3 => {
+        if (street && x >= 6) return street.point(x, z);
         const q = f.at(side * (half + x), 0, skew * (half + x) + z);
-        if (x > 0.6) {
+        const start = f.y + this.slope(f, skew * (half + x) + z);
+        if (street) {
+          // Swing the far edge onto the departing street's transverse axis.
+          const mix = Math.max(0, x / 6), end = street.point(6, z);
+          const tangent = f.at(side * (half + 6), 0, skew * (half + 6) + z);
+          q[0] += mix * (end[0] - tangent[0]);
+          q[2] += mix * (end[2] - tangent[2]);
+          q[1] = start - Math.max(0, 1 - x) * 0.009;
+        } else if (x > 0.6) {
           const land = ground.height(q[0], q[2]) + 0.05,
             t = Math.min(1, (x - 0.6) / 7);
-          q[1] = (f.y + this.slope(f, skew * (half + x) + z)) * (1 - t) + land * t;
-        } else q[1] = f.y + this.slope(f, skew * (half + x) + z) - 0.015;
+          q[1] = start * (1 - t) + land * t;
+        } else q[1] = start - 0.015;
         return q;
       },
       data: P3 = [0.99, 0.6, 0];
-    const steps = [-1.6, 0, 1.2, 2.6, 4.2, 6, 9, 12.5, 17];
+    const steps = [-1.6, 0, 1.2, 2.6, 4.2, 6];
+    if (street) for (let d = 8; d <= street.length; d += 2) steps.push(d);
+    else steps.push(9, 12.5, 17);
     for (let k = 1; k < steps.length; k++) {
       const a = steps[k - 1],
         b = steps[k],
@@ -864,13 +932,39 @@ export class Highway {
       for (const e of SIDES) {
         const u = place(a, e * wa),
           v = place(b, e * wb);
-        concrete.quad(u, v, [v[0], v[1] - 0.9, v[2]], [u[0], u[1] - 0.9, u[2]], 0x7d786c);
+        const drop = street ? 2.2 : 0.9;
+        concrete.quad(u, v, [v[0], v[1] - drop, v[2]], [u[0], u[1] - drop, u[2]], 0x7d786c);
+        if (street && a >= 6 && width > 5) {
+          const outer = width / 2 + Math.min(2, (width - 4) / 1.5);
+          const edge = (x: number, d: number) => {
+            const r = place(x, e * d);
+            r[1] += 0.14;
+            return r;
+          };
+          const u0 = edge(a, wa), v0 = edge(b, wb), u1 = edge(a, outer), v1 = edge(b, outer);
+          concrete.quad(u0, v0, v1, u1, 0xaaa398, undefined, [0, 1, 0]);
+          concrete.beam(u, v, 0.22, 0.295, KERB);
+          concrete.quad(u1, v1, [v1[0], v1[1] - 2, v1[2]], [u1[0], u1[1] - 2, u1[2]], 0x827d78);
+        }
       }
     }
     const lift = (q: P3): P3 => [q[0], q[1] + 0.02, q[2]],
       n: P3 = [0, 1, 0];
-    if (width >= 6)
+    if (width >= 6 && !street)
       for (let x = 7; x < 15; x += 2) paint.quad(lift(place(x, -0.07)), lift(place(x, 0.07)), lift(place(x + 2, 0.07)), lift(place(x + 2, -0.07)), YELLOW, undefined, n);
+    if (street) {
+      for (let i = 6; i < steps.length; i++) {
+        const a = steps[i - 1], b = steps[i];
+        for (const edge of SIDES) {
+          const d = (width / 2 - 0.2) * edge;
+          paint.quad(lift(place(a, d - 0.07)), lift(place(a, d + 0.07)), lift(place(b, d + 0.07)), lift(place(b, d - 0.07)), width < 5 ? WHITE : YELLOW, undefined, n);
+        }
+        if (width > 6) paint.quad(lift(place(a, -0.07)), lift(place(a, 0.07)), lift(place(b, 0.07)), lift(place(b, -0.07)), YELLOW, undefined, n);
+        if (width > 10 && i % 5 < 2) for (const offset of [-3.14, 3.14]) {
+          paint.quad(lift(place(a, offset - 0.07)), lift(place(a, offset + 0.07)), lift(place(b, offset + 0.07)), lift(place(b, offset - 0.07)), WHITE, undefined, n);
+        }
+      }
+    }
     if (!crossing) return;
     // Zebra across the side road, and across the main road before the junction.
     for (let z = -width / 2 + 0.3; z < width / 2 - 0.4; z += 0.9)
@@ -919,7 +1013,10 @@ export class Highway {
       props.beam(f.at(mid + (k - 1.5) * w - 0.15, y - 0.16, -0.16), f.at(mid + (k - 1.5) * w - 0.15 + 0.3, y - 0.16, -0.16), 0.02, 0.02, 0x17191b);
       props.quad(f.at(mid + (k - 1.5) * w - 0.16, y - 0.18, -0.16), f.at(mid + (k - 1.5) * w + 0.16, y - 0.18, -0.16), f.at(mid + (k - 1.5) * w + 0.16, y - 0.22, -0.4), f.at(mid + (k - 1.5) * w - 0.16, y - 0.22, -0.4), 0x17191b);
     }
-    const cabinet = f.at(x + 1.1, 0.75);
+    const cabinet = f.at(x + 1.1, 0.78);
+    const angle = Math.atan2(f.fx, f.fz);
+    props.box(f.at(x + 1.1, -0.267), 0.81, 0.91, 0.56, 0x777978, angle);
+    for (let k = 0; k < 4; k++) props.box(f.at(x + 1.1, 0.44 + k * 0.068, -0.235), 0.37, 0.024, 0.022, 0x575e5f, angle);
     props.box(cabinet, 0.7, 1.3, 0.45, 0xb9beb4, Math.atan2(f.fx, f.fz));
   }
 

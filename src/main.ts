@@ -10,12 +10,12 @@ import type { ClassicStage } from './classic/index';
 import type { Tier } from './engine/quality';
 import { Director, orbitShot } from './game/director';
 import { CARS, Drive } from './game/drive';
-import { locate } from './game/geography';
+import { locate, startLinks } from './game/geography';
 import { MissionRun, missionById, type Mission } from './game/missions';
 import { PLACES, placeAt, placeById, placesOf, type Place } from './game/places';
 import { COURSES, COURSE_NAMES, LOOP_STOPS, courseStops, mapLinks, mapRoute, roadFrame, stopIndex, stops, wrap } from './game/route';
 import { parseDensity } from './game/traffic';
-import { SEASONS, TIMES, WEATHERS, parseTrip, type Trip } from './game/trip';
+import { SEASONS, TIMES, WEATHERS, parseTrip, sharedStart, shareTrip, type Trip } from './game/trip';
 import { createCertificate } from './ui/certificate';
 import { createControls } from './ui/controls';
 import { $, nextFrame, recall, remember, wait } from './ui/dom';
@@ -48,7 +48,7 @@ const panel = $<HTMLDialogElement>('panel'),
 // ---------------------------------------------------------------- what was chosen
 
 /** A shared link wins over the last visit. */
-function firstTrip(): { trip: Trip; place?: Place } {
+function firstTrip(): { trip: Trip; place?: Place; at?: number } {
   const q = new URLSearchParams(location.search),
     saved = (recall<Record<string, unknown>>('chungju.trip') ?? {}) as Record<string, unknown>,
     place = placeById(q.get('place') ?? ''),
@@ -58,10 +58,12 @@ function firstTrip(): { trip: Trip; place?: Place } {
   if (q.has('paint')) linked.paint = Number(q.get('paint'));
   if (place) linked.course = place.course;
   if (Object.keys(linked).length) linked.classic = false;
-  return { trip: parseTrip({ ...saved, ...linked }), place };
+  const trip = parseTrip({ ...saved, ...linked }), start = sharedStart(q, trip);
+  if (start) trip.departure = start.departure;
+  return { trip, place, at: start?.at };
 }
 
-let { trip, place: destination } = firstTrip(),
+let { trip, place: destination, at: pin } = firstTrip(),
   run: MissionRun | undefined,
   missionPhoto: string | undefined,
   mode: Mode = 'menu',
@@ -89,7 +91,7 @@ let { trip, place: destination } = firstTrip(),
 const tier = (): Tier => (qualityInput.value === 'auto' ? autoTier : (qualityInput.value as Tier)),
   startsOf = (t: Trip) => (t.classic ? LOOP_STOPS[t.course] : courseStops(t.course)),
   startAt = () =>
-    run?.mission.start ??
+    run?.mission.start ?? pin ??
     (destination && destination.course === trip.course && !trip.classic ? wrapTo(destination.from - 120) : startsOf(trip)[trip.departure].start),
   wrapTo = (at: number) => {
     const { length } = COURSES[trip.course];
@@ -135,13 +137,15 @@ const controls = createControls($('touch'), $('scene'), () => mode === 'driving'
   });
 
 function refreshCover() {
-  const [lon, lat] = COURSES[trip.course].locations[trip.departure],
+  const start = pin === undefined ? undefined : startLinks(trip.course, pin);
+  const [lon, lat] = start ? [start.lon, start.lat] : COURSES[trip.course].locations[trip.departure],
     degrees = (v: number) => Math.floor(v) + '°' + String(Math.floor(v * 60) % 60).padStart(2, '0') + '′';
   $('coordinates').textContent = trip.classic ? '6 KM   ·   THEME LOOP' : `${degrees(lat)} N   ${degrees(lon)} E`;
   $('identity').textContent = COURSE_NAMES[trip.course][2].toUpperCase();
   const season = trip.classic ? '' : SEASONS[trip.season] + ' ';
   $('trip-title').textContent = `${COURSE_NAMES[trip.course][0]} ${season}${{ morning: '아침', day: '한낮', sunset: '노을', night: '밤' }[trip.time]} 드라이브`;
-  $('departure').textContent = destination && !trip.classic ? destination.name : startsOf(trip)[trip.departure].name;
+  const section = startsOf(trip)[trip.departure];
+  $('departure').textContent = destination && !trip.classic ? destination.name : section.name + (pin === undefined || pin === section.start ? '' : ' +' + (pin - section.start) + 'm');
   $('vehicle-name').textContent = CARS[trip.model].name;
   $('climate-name').textContent = `${season}${TIMES[trip.time]} · ${WEATHERS[trip.weather]}`;
   $('stamp-count').textContent = `${stamps.count} / ${PLACES.length}`;
@@ -328,11 +332,13 @@ async function applyTrip(next: Trip, move: boolean, mission?: MissionRun) {
   if (busy) return;
   if (!move && next.course !== trip.course) move = true;
   const old = trip,
+    previousPin = pin,
     previousRun = run,
     previousPrint = missionPhoto,
     at = mode === 'menu' || move || !drive ? undefined : drive.distance,
     speed = drive?.speed ?? 0;
   if (move) {
+    pin = undefined;
     run = mission;
     missionPhoto = undefined;
   }
@@ -366,6 +372,7 @@ async function applyTrip(next: Trip, move: boolean, mission?: MissionRun) {
   } catch (error) {
     fail(error);
     trip = old;
+    pin = previousPin;
     run = previousRun;
     missionPhoto = previousPrint;
     remember('chungju.trip', trip);
@@ -479,6 +486,7 @@ function goHome() {
 function startMission(m: Mission) {
   if (busy) return;
   destination = undefined;
+  pin = undefined;
   const next = { ...trip, classic: undefined, course: m.course, departure: 0 };
   if (mode !== 'menu') return applyTrip(next, true, new MissionRun(m));
   panel.close();
@@ -715,6 +723,7 @@ async function leap() {
         find = <T extends string>(names: Record<T, string>, name: string) => (Object.keys(names) as T[]).find((k) => names[k] === name);
       trip = { ...trip, course, departure: 0, season: find(SEASONS, season) ?? trip.season, time: find(TIMES, time) ?? trip.time };
       destination = undefined;
+      pin = undefined;
       cancelAnimationFrame(frame);
       await withLoading(trip, 0);
       newDrive();
@@ -804,11 +813,7 @@ function toast(text: string) {
 }
 
 async function copyLink() {
-  const q = new URLSearchParams({ course: trip.course, season: trip.season, time: trip.time, weather: trip.weather, model: trip.model, paint: String(trip.paint) }),
-    place = drive && !trip.classic ? placeAt(trip.course, wrap(drive.distance)) : undefined;
-  if (place) q.set('place', place.id);
-  else q.set('stop', String(drive ? stopIndex(drive.distance) : trip.departure));
-  if (run) q.set('mission', run.mission.id);
+  const q = shareTrip(trip, drive?.distance, run?.mission.id);
   const url = `${location.origin}${location.pathname}?${q}`;
   try {
     if (touch && navigator.share) await navigator.share({ title: 'CHUNGJU DRIVE', url });
@@ -848,7 +853,7 @@ function openPanel(page: Page, car = true) {
     $('reference-maps').hidden = !!trip.classic;
     if (!trip.classic) {
       const here = mode !== 'menu' && drive && mapRoute ? locate(mapRoute, drive) : undefined;
-      const { lat, lon, naver, google } = here ?? mapLinks(trip.course, trip.departure);
+      const { lat, lon, naver, google } = here ?? (pin === undefined ? mapLinks(trip.course, trip.departure) : startLinks(trip.course, pin));
       $('reference-type').textContent = here ? '현재 위치' : '출발점';
       $('reference-name').textContent = here ? mapRoute!.at(drive!.distance).name : courseStops(trip.course)[trip.departure].name;
       $('naver-map').setAttribute('aria-label', '네이버 지도에서 위치 보기 (새 탭)');
@@ -866,7 +871,7 @@ function openPanel(page: Page, car = true) {
     $('jump').textContent = run ? '미션 종료 후 구간 이동' : '코스와 구간 이동';
     $('resume').focus();
   } else if (page === 'district-guide') {
-    if (drive && mapRoute) openNearby(mapRoute, drive);
+    if (drive && mapRoute && isWorld(stage)) openNearby(mapRoute, drive, stage.world?.ground.streets);
     $('district-here').focus({ preventScroll: true });
   } else if (page === 'mission-book') {
     book.open(run?.mission);

@@ -22,6 +22,8 @@ from shapely.geometry import LineString, Point, Polygon, shape
 from shapely.prepared import prep
 from shapely.strtree import STRtree
 
+import wonang
+
 ROOT = Path(__file__).resolve().parents[2]
 ts = Transformer.from_crs("EPSG:4326", "EPSG:5186", always_xy=True)
 keys = ("west", "spa", "lake", "river")
@@ -459,7 +461,7 @@ def create(k, businesses, apartments, db, target):
             [(-269, -473), (-214, -492), (-247, -427), (-193, -427), (-242, -393), (-165, -378)]
         ):
             add(x, z, 0.29, 40, 20, round(2.85 * (37 - i % 5), 1), 2, "서충주 푸르지오 더퍼스트", True)
-        rename = [[1, "충주중앙탑초등학교"], [7, "서충주메디컬타워"]]
+        rename = [[1, "충주중앙탑초등학교"]]
     if k == "spa":
         for i, h in enumerate(hs):
             if h["kind"] == 2 and 20 < h["x"] < 540 and 325 < h["z"] < 740:
@@ -481,7 +483,8 @@ def create(k, businesses, apartments, db, target):
     if k == "river":
         rename = [[0, "충주 탑평리 칠층석탑"]]
     addresses = {}
-    for r in points(j, path, tr, businesses):
+    businesses_by_road = points(j, path, tr, businesses)
+    for r in businesses_by_road:
         if r[2] > (79 if k == "west" else 66 if k == "lake" else 88):
             continue
         addresses.setdefault(r[7], []).append(r)
@@ -499,7 +502,7 @@ def create(k, businesses, apartments, db, target):
         targetType = titles[0][1]
         civic = [(p.distance(shape), ii) for ii, shape in enumerate(places[: len(j["route"]["buildings"])])]
         close, ii = min(civic)
-        if close < 6 and not (k == "spa" and ii == 3 and targetType != "stay") and not (k == "west" and ii == 7):
+        if close < 6 and not (k == "spa" and ii == 3 and targetType != "stay"):
             reports.append([addr, at, ii, j["route"]["buildings"][ii][8], (x, z), titles])
             continue
         # Ground-floor arcades and forecourts. An apartment address alone is not evidence of a retail tower.
@@ -612,6 +615,9 @@ def create(k, businesses, apartments, db, target):
             unique.append([name, t, level])
             tally[level] += 1
         row[-1] = unique or [titles[0]]
+    outlines = []
+    if k == "west":
+        outlines = wonang.detail(j, businesses_by_road, route, shapes, db, shops, adds, amend, kind)
     towers = [
         (Point(hs[i]["x"], hs[i]["z"]), name) for i, _, _, kind, _, name in mods.values() if name and kind == 2
     ]
@@ -624,6 +630,8 @@ def create(k, businesses, apartments, db, target):
         "infill": adds,
         "fronts": list(shops.values()),
     }
+    if outlines:
+        data["outlines"] = outlines
     if strips:
         data["gardens"] = strips
 
@@ -651,7 +659,7 @@ def create(k, businesses, apartments, db, target):
         "sites",
         len(shops),
         "signs",
-        sum(len(r[-1]) for r in shops.values()),
+        sum(len(r[5]) for r in shops.values()),
         "new",
         len(adds),
         "adjust",
@@ -667,10 +675,11 @@ if __name__ == "__main__":
     parser.add_argument("apt", type=Path, help="Chungju 2026-12 apartment JSON")
     parser.add_argument("db", type=Path, help="43130_site.db")
     parser.add_argument("--out", type=Path, default=ROOT / "src/data/districts")
+    parser.add_argument("--course", choices=keys, help="regenerate one course")
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
     with sqlite3.connect(args.db.resolve().as_uri() + "?mode=ro&immutable=1", uri=True) as source:
         all_shops = list(loadcsv(args.shops))
         all_apt = json.loads(args.apt.read_text(encoding="utf-8"))["data"]
-        for course in keys:
+        for course in ([args.course] if args.course else keys):
             create(course, all_shops, all_apt, source, args.out)

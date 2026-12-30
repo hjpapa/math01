@@ -42,6 +42,7 @@ export interface House {
   tone: [number, number, number];
   label: string;
   inferred?: boolean;
+  adjusted?: boolean;
   frontage?: Frontage;
   /** Counter-clockwise (seen from above, x right / z down) outline: x0, z0, x1, z1 … */
   ring: Float32Array;
@@ -148,7 +149,9 @@ const inflate = (bytes: Uint8Array) =>
   new Promise<Uint8Array>((resolve, reject) => unzlib(bytes, (error, data) => (error ? reject(error) : resolve(data))));
 
 export async function download(url: string, progress?: (share: number) => void) {
-  const response = await fetch(url);
+  // The static file name survives survey revisions. Revalidate it when a
+  // freshly published district overlay needs an updated course alignment.
+  const response = await fetch(url, { cache: 'no-cache' });
   if (!response.ok) throw new Error(`${url}: ${response.status}`);
   const total = Number(response.headers.get('content-length')) || 0;
   if (!progress || !total || !response.body) return new Uint8Array(await response.arrayBuffer());

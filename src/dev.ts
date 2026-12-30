@@ -1,4 +1,5 @@
 /** Bare viewer for checking the world: dev.html?course=lake&at=1200&season=autumn&time=sunset&yaw=20 */
+import 'pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css';
 import { PerspectiveCamera, Scene, Vector2, Vector3, WebGLRenderer } from 'three';
 import { Pipeline } from './engine/post';
 import { QUALITY, type Tier } from './engine/quality';

@@ -3,6 +3,8 @@ import { isUrbanStyle, type MapRoute, type Profile } from '../game/route';
 import { Cover, type Pack } from './pack';
 import { gardenBeds, Plots } from './plots';
 import { Terraces } from './land';
+import { SideStreets } from './side-streets';
+import { WonangParking } from './wonang-parking';
 
 const CELL = 32,
   REACH = 74,
@@ -28,6 +30,8 @@ export class Ground {
   private plots: Plots;
   readonly gardens: ReturnType<typeof gardenBeds>;
   private terraces: Terraces;
+  readonly parking?: WonangParking;
+  readonly streets?: SideStreets;
   private cells = new Map<number, number[]>();
   private xs: Float32Array;
   private ys: Float32Array;
@@ -90,6 +94,10 @@ export class Ground {
     }
     this.plots = new Plots(this);
     this.terraces = new Terraces(this);
+    if (pack.key === 'west' && pack.lots.some((p) => p.use === 'parking' && p.x0 < 397 && p.x1 > 397 && p.z0 < -1268 && p.z1 > -1268)) {
+      this.parking = new WonangParking(route);
+    }
+    if (pack.key === 'west') this.streets = new SideStreets(this);
     this.gardens = gardenBeds(this);
   }
 
@@ -265,12 +273,16 @@ export class Ground {
           verge = Math.max(0, out - (town ? 4.6 : 3.1)),
           base = y - (town ? 0.13 : 0.44);
         floor = Math.max(floor, base - verge * (town ? 0.36 : 0.56));
-        roof = Math.min(roof, base + verge * (town ? 0.42 : 0.95));
+        // The elevation raster picks up buildings at the turn into Wonang-gil.
+        // Ease the cut into the side street so its zebra crossing follows the road.
+        const junction = this.pack.key === 'west' ? clamp((90 - Math.abs(at - 5569)) / 38, 0, 1) : 0;
+        const bank = town ? verge * 0.42 - junction * Math.min(verge, 30) * 0.34 : verge * 0.95;
+        roof = Math.min(roof, base + bank);
       }
     }
     if (h < floor) h = floor;
     if (h > roof) h = roof;
-    return h;
+    return this.parking?.cut(x, z, h) ?? h;
   }
 
   /** True where the route needed a cutting deep enough to expose rock. */

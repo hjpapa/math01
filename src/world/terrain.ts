@@ -437,7 +437,9 @@ export class Terrain {
       hi = -1e9;
     for (let r = 0; r < wide; r++)
       for (let c = 0; c < wide; c++) {
-        const h = ground.height(x + (c - 1) * step, z + (r - 1) * step, step <= 16);
+        const tx = x + (c - 1) * step, tz = z + (r - 1) * step;
+        const base = ground.height(tx, tz, step <= 16);
+        const h = ground.streets?.cut(tx, tz, base) ?? base;
         heights[r * wide + c] = h;
         if (h < lo) lo = h;
         if (h > hi) hi = h;
@@ -500,6 +502,7 @@ export class Terrain {
       tile.gap < 40 ? this.quality.paint : 256,
       this.season,
       this.quality.anisotropy,
+      this.ground.streets,
     );
     this.soil.set(tile.x + ',' + tile.z, tile.painted);
     tile.mesh!.material = this.material('PAINT', {

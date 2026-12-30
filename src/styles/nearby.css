@@ -188,22 +188,45 @@
   #panel.district {
     padding: 10px 17px;
   }
-  .district-view {
+  #district-guide:not([hidden]) {
+    display: grid;
     grid-template-columns: 1.09fr 1fr;
+    column-gap: 14px;
+  }
+  .district-view {
+    display: contents;
   }
   #district-plan {
-    max-height: 60dvh;
+    grid-area: 1 / 1;
+    max-height: clamp(151px, 47dvh, 225px);
     object-fit: contain;
     background: #17262d;
   }
+  .district-items {
+    grid-area: 1 / 2 / 3 / 3;
+    align-self: center;
+  }
   .district-items button {
-    min-height: 31px;
+    min-height: 34px;
     padding: 4px 6px;
+  }
+  .district-links {
+    grid-area: 2 / 1;
+    margin: 6px 0 0;
+    font-size: clamp(11px, 1.72vw, 14px);
   }
   .district-links a {
     min-height: 35px;
   }
+  #district-detail, .district-note {
+    grid-column: 1 / -1;
+  }
+  #district-detail {
+    margin-top: 8px;
+    font-size: 13px;
+  }
   .district-note {
+    margin-top: 5px;
     font-size: 11px;
   }
 }

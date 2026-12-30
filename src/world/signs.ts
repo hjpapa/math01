@@ -10,6 +10,8 @@ export const ROMAN: Record<string, string> = {
   기업도시2로: 'Gieopdosi 2-ro',
   기업도시3로: 'Gieopdosi 3-ro',
   원앙길: 'Wonang-gil',
+  원앙1길: 'Wonang 1-gil',
+  원앙9길: 'Wonang 9-gil',
   원앙4길: 'Wonang 4-gil',
   생활체육공원: 'Sports Park',
   '충주댐 인증센터': 'Chungju Dam',
@@ -199,6 +201,24 @@ export class SignSheet {
       g.fillText('어린이 보호구역', 248, 42, 273);
       g.font = '800 24px ' + KO_FONT;
       g.fillText('천 천 히　 SCHOOL ZONE', 248, 85, 256);
+    });
+  }
+
+  parking() {
+    return this.cell('parking', (g) => {
+      g.fillStyle = '#134993';
+      g.fillRect(0, 0, 400, 112);
+      g.fillStyle = '#fff';
+      g.fillRect(10, 3, 380, 106);
+      g.fillStyle = '#134993';
+      g.fillRect(19, 5, 362, 74);
+      g.fillStyle = '#fff';
+      g.scale(4, 1);
+      g.font = '850 76px Arial, sans-serif';
+      g.fillText('P', 50, 45);
+      g.fillStyle = '#153862';
+      g.font = '800 22px ' + KO_FONT;
+      g.fillText('주차장', 50, 94, 88);
     });
   }
 

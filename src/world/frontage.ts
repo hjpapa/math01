@@ -2,6 +2,7 @@ import { CanvasTexture, SRGBColorSpace, Vector2 } from 'three';
 import type { Trade, Tenant } from './district';
 import type { House } from './pack';
 import { KO_FONT } from './signs';
+import { paintWindow } from './shop-window';
 import type { Masonry } from './town';
 
 type Ink = [string, string, string];
@@ -20,6 +21,7 @@ export interface Wall {
 
 // These layers live in the same vertex stream as the walls, so street detail adds no draw calls.
 export const PRINT = 250;
+export const WINDOW = 251;
 const palette: Record<Use, Ink[]> = {
   store: [
     ['#fcfcf5', '#184a70', '#08a795'],
@@ -88,7 +90,91 @@ const known: Record<string, Ink> = {
   메가MGC커피: ['#ffcc18', '#382a1b', '#ece7cc'],
   롯데리아: ['#b11d20', '#fff', '#fdb321'],
   스타벅스: ['#17382b', '#f1efe6', '#8baba1'],
+  하나로마트: ['#fffdf3', '#005d43', '#f47637'],
+  푸라닭: ['#1c1c1e', '#f8edd4', '#cdad74'],
+  도축장인: ['#f1e6d4', '#31261d', '#b62a19'],
+  삼산회관: ['#133b2f', '#ffeccc', '#cb4b26'],
+  제주하르방해장국: ['#eee4d5', '#302823', '#ea6a1c'],
+  우가돈가: ['#462327', '#fff1cf', '#f2a744'],
+  오봉집: ['#f7f0d9', '#33231f', '#ab2b18'],
+  임금님짬뽕: ['#151111', '#ffe9bd', '#e42f18'],
+  마라야: ['#b81316', '#fff7d8', '#ffca62'],
+  하오라이: ['#391e21', '#f6df9e', '#e93520'],
+  우주라이크: ['#193b52', '#fff5df', '#e5af52'],
+  클린세탁소: ['#f4fffe', '#105989', '#00b4be'],
+  변검마라탕: ['#2c1918', '#fff6df', '#d9361f'],
+  반올림피자샵: ['#f8e55e', '#252734', '#d02936'],
+  행복한우동가게: ['#f6eddb', '#46352b', '#9d4425'],
+  두찜: ['#352a2a', '#fbebd7', '#e65537'],
+  다이소: ['#cf1823', '#fff', '#fff'],
+  서충주약국: ['#fffcf7', '#145b35', '#e24436'],
+  크린토피아: ['#f3fcfb', '#28529c', '#50a845'],
+  투썸플레이스: ['#171819', '#f6f4ed', '#c32933'],
+  설빙: ['#32251f', '#f6e9d0', '#d1ab80'],
+  수: ['#f7f1ea', '#563c43', '#bc8683'],
 };
+
+const subtitles: Record<string, string> = {
+  이마트24: '원앙점', 우주라이크: 'COFFEE', 수: '화장품', 마라야: '마라탕 · 훠궈', 하나로마트: '충주농협',
+  클린세탁소: 'CLEANING', 국대부대찌개: '서충주점', 하오라이: '중화요리', 신두꺼비식당: '서충주점',
+  푸라닭: 'CHICKEN', 삼산회관: '서충주점', 뚜레쥬르: 'BAKERY', 투썸플레이스: 'COFFEE & DESSERT',
+};
+
+/** Design shop-specific lettering. The same name is stacked on the projecting light box. */
+function lettering(g: CanvasRenderingContext2D, name: string, use: Use, ink: Ink, vertical: boolean) {
+  const [, fg, accent] = ink;
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillStyle = accent;
+  if (vertical) {
+    // Quarter turn in the atlas, undone by the order of corners on the mesh.
+    g.translate(256, 0);
+    g.rotate(Math.PI / 2);
+    g.fillRect(4, 6, 56, 12);
+    g.fillRect(4, 238, 56, 12);
+    const lines = name.match(/[A-Za-z]+|[0-9]+|./gu)!;
+    const step = Math.min(47, 209 / lines.length);
+    g.fillStyle = fg;
+    g.font = '900 ' + Math.min(46, step * 1.03) + 'px ' + KO_FONT;
+    lines.forEach((ch, i) => g.fillText(ch, 32, 129 + (i - (lines.length - 1) / 2) * step, 49));
+    return;
+  }
+  const sub = subtitles[name];
+  const small = hash(name) % 4, stamp = (use === 'food' && small < 2) || use === 'clinic';
+  if (use === 'store' || use === 'mart') {
+    g.fillRect(0, 5, 256, 4);
+    g.fillRect(0, 55, 256, 4);
+  } else if (stamp) {
+    if (use === 'clinic') {
+      g.fillRect(11, 27, 31, 11);
+      g.fillRect(21, 17, 11, 31);
+    } else {
+      g.fillRect(222, 15, 24, 34);
+      g.fillStyle = '#fff6e5';
+      g.font = '850 14px ' + KO_FONT;
+      g.fillText('충', 234, 25);
+      g.fillText('주', 234, 41);
+    }
+  } else if (use === 'study' || small === 2) {
+    g.fillRect(5, 4, 8, 56);
+    g.fillRect(5, 55, 246, 5);
+  } else {
+    g.fillRect(14, 11, 2, 42);
+    g.fillRect(240, 11, 2, 42);
+  }
+  const cx = use === 'clinic' ? 147 : stamp ? 116 : 128;
+  g.fillStyle = fg;
+  if (sub) {
+    g.font = '650 12px ' + KO_FONT;
+    g.fillText(sub, cx, 14, 120);
+  }
+  const size = sub ? 34 : name.length < 6 ? 45 : 40;
+  g.font = (use === 'cafe' ? 730 : 900) + ' ' + size + 'px ' + KO_FONT;
+  g.shadowColor = '#0006';
+  g.shadowOffsetY = 1.4;
+  const spaced = name.length < 5 && /^[가-힣]+$/.test(name);
+  g.fillText(spaced ? [...name].join(' ') : name, cx, sub ? 39 : 33, stamp ? 196 : 217);
+}
 
 function hash(s: string) {
   let n = 0;
@@ -100,26 +186,34 @@ function hash(s: string) {
 export class ShopSigns {
   readonly texture: CanvasTexture;
   private boards = new Map<string, Board>();
+  readonly windows: UV[] = [];
 
   constructor(houses: House[], low: boolean, anisotropy: number) {
-    const entries = new Map<string, Use>();
+    const entries = new Map<string, Use>(), detailed = new Set<string>();
     for (const h of houses) {
       if (h.label) entries.set(h.label, h.kind === 2 ? 'residence' : 'public');
       if (h.frontage) {
-        for (const [name, use] of h.frontage.tenants) entries.set(name, use);
+        for (const [name, use] of h.frontage.tenants) {
+          entries.set(name, use);
+          if (h.frontage.finish) {
+            detailed.add(name);
+            entries.set('|' + name, use);
+          }
+        }
         entries.set(h.frontage.address, 'address');
       }
     }
     const cols = 8,
-      rows = Math.max(1, Math.ceil(entries.size / cols)),
-      step = Math.min(low ? 40 : 64, Math.floor(4096 / rows));
+      rows = Math.max(1, Math.ceil(entries.size / cols)) + (detailed.size ? 2 : 0),
+      step = Math.min(detailed.size ? (low ? 48 : 88) : (low ? 40 : 64), Math.floor(4096 / rows));
     const canvas = document.createElement('canvas');
     canvas.width = cols * 4 * step;
     canvas.height = rows * step;
     const g = canvas.getContext('2d')!;
     g.scale(step / 64, step / 64);
     let at = 0;
-    for (const [name, use] of entries) {
+    for (const [key, use] of entries) {
+      const vertical = key.startsWith('|'), name = vertical ? key.slice(1) : key;
       const seed = hash(name),
         [bg, fg, accent] = known[name] ?? palette[use][seed % palette[use].length];
       const x = at % cols,
@@ -130,7 +224,8 @@ export class ShopSigns {
       g.fillStyle = bg;
       g.fillRect(0, 0, 256, 64);
       g.fillStyle = accent;
-      if (use === 'address') {
+      if (detailed.has(name)) lettering(g, name, use, [bg, fg, accent], vertical);
+      else if (use === 'address') {
         const parts = name.trim().split(/\s+/);
         g.strokeStyle = '#f8fafb';
         g.lineWidth = 2.1;
@@ -161,7 +256,7 @@ export class ShopSigns {
         g.fillRect(36, 8, 184, 1.6);
         g.fillRect(36, 54, 184, 1.6);
       }
-      if (use !== 'address') {
+      if (use !== 'address' && !detailed.has(name)) {
         const bold = use === 'cafe' || use === 'residence' || use === 'stay' ? 700 : 900;
         const size = name.length <= 5 ? 39 : name.length <= 9 ? 36 : 32;
         g.font = bold + ' ' + size + 'px ' + KO_FONT;
@@ -175,14 +270,45 @@ export class ShopSigns {
       }
       g.restore();
       const rgb = parseInt((accent.length === 4 ? '#' + [...accent.slice(1)].map((v) => v + v).join('') : accent).slice(1), 16);
-      this.boards.set(name, {
+      this.boards.set(key, {
         uv: [(x + 0.02) / cols, 1 - (y + 0.93) / rows, (x + 0.98) / cols, 1 - (y + 0.07) / rows],
         tone: [((rgb >> 16) / 255) ** 2, (((rgb >> 8) & 255) / 255) ** 2, ((rgb & 255) / 255) ** 2],
       });
     }
+    if (detailed.size) {
+      for (let i = 0; i < cols; i++) {
+        g.save();
+        g.translate(i * 256, (rows - 2) * 64);
+        paintWindow(g, i);
+        g.restore();
+        this.windows.push([(i + 0.01) / cols, 0.035 / rows, (i + 0.99) / cols, 1.966 / rows]);
+      }
+    }
     this.texture = new CanvasTexture(canvas);
     this.texture.colorSpace = SRGBColorSpace;
     this.texture.anisotropy = Math.min(8, anisotropy);
+  }
+
+  tint(name: string) {
+    return this.boards.get(name)!.tone;
+  }
+
+  /** Bracketed, two-sided sign, with upright letters visible along the street. */
+  blade(m: Masonry, e: Wall, name: string, centre: number, base: number, height: number, width: number) {
+    const art = this.boards.get('|' + name);
+    if (!art) return;
+    const angle = Math.atan2(e.nx, e.nz), top = base + height;
+    const at = (u: number, y: number, v: number): Point => [e.a.x + e.nz * u + e.nx * v, y, e.a.y - e.nx * u + e.nz * v];
+    const [x, , z] = at(centre, base, 0.42 + width / 2);
+    m.box(x, base - 0.045, z, 0.2, height + 0.09, width + 0.08, angle, [0.09, 0.096, 0.095]);
+    for (const y of [base + 0.17, top - 0.25]) {
+      const [u, , v] = at(centre, y, 0.21);
+      m.box(u, y, v, 0.12, 0.083, 0.49, angle, [0.15, 0.16, 0.17]);
+    }
+    for (const side of [-1, 1]) {
+      const u = centre + side * 0.11, right = 0.42 + (side < 0 ? width : 0), left = 0.42 + (side > 0 ? width : 0);
+      m.quad(at(u, base, right), at(u, top, right), at(u, top, left), at(u, base, left), art.uv, PRINT, 1, [1, 1, 1], 1);
+    }
   }
 
   /** Choose the face by actual outward normal, not by winding or a random seed. */
