@@ -328,10 +328,10 @@ export class WorldStage {
     if (weather === 'rain') this.sparkle(at);
 
     world.update(eye, this.slow ? 60 : dt ? 5 : 60);
-    world.life.update(eye, drive.distance, shared.uTime.value, weather !== 'rain' && time !== 'night');
+    world.life.update(drive.distance, shared.uTime.value, weather !== 'rain' && time !== 'night');
     cascades.update(focus, facing, shared.uSun.value);
     this.falling.update(camera, dt);
-    sky.update(camera, this.inside);
+    sky.update(this.inside);
 
     // The eye adapts: tunnels brighten, daylight at the mouth dazzles for a moment.
     this.adapt = dt ? damp(this.adapt, lerp(1, night ? 0.55 : 2.4, this.inside), this.inside > 0.5 ? 2.4 : 3.6, dt) : lerp(1, night ? 0.55 : 2.4, this.inside);

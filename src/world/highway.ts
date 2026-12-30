@@ -913,5 +913,3 @@ export class Highway {
     this.wire.dispose();
   }
 }
-
-void Vector3;

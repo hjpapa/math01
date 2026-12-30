@@ -14,7 +14,6 @@ import {
   Texture,
   TextureLoader,
   Vector3,
-  type PerspectiveCamera,
   type WebGLRenderer,
 } from 'three';
 import type { Season } from '../world/pack';
@@ -266,9 +265,8 @@ export class SkyDome {
     this.scene.add(this.mesh);
   }
 
-  update(camera: PerspectiveCamera, inside: number) {
+  update(inside: number) {
     this.mesh.visible = inside < 0.98;
-    void camera;
   }
 
   dispose() {

@@ -487,7 +487,7 @@ export class Forest {
           z = q.z + t.x * side * (p.half + out),
           land = ground.height(x, z);
         if (!town && (land < q.y - 2.2 || land > q.y + 2.4 || hash2(s, side) > 0.86)) continue;
-        const name: SpeciesName = blossom && p.style !== 'park' ? 'cherry' : p.style === 'park' ? 'cherry' : p.style === 'avenue' || p.style === 'business' ? 'ginkgo' : 'zelkova',
+        const name: SpeciesName = blossom ? 'cherry' : p.style === 'avenue' || p.style === 'business' ? 'ginkgo' : 'zelkova',
           [lo, hi] = SPECIES[name].height;
         add(x, town ? q.y + 0.12 : land - 0.05, z, name, lo + (hi - lo) * hash2(s + 5, side + 9) * (town ? 0.7 : 1));
       }
@@ -502,7 +502,7 @@ export class Forest {
   }
 
   private plant(cx: number, cz: number): Grove {
-    const { ground, terrain, route, quality } = this,
+    const { ground, terrain, quality } = this,
       x0 = cx * TILE,
       z0 = cz * TILE,
       gap = this.gap(cx, cz),
@@ -575,7 +575,6 @@ export class Forest {
         put(x + (hash2(x, z) - 0.5) * 0.5, ground.height(x, z) - 0.05, z, lo + (hi - lo) * hash2(z, x), this.index('apple'), hash2(x, r));
       }
     for (const t of this.rows.get(cx + ',' + cz) ?? []) put(t.x, t.y, t.z, t.height, t.species, hash2(t.x * 3, t.z * 3));
-    void route;
     return { key: cx + ',' + cz, x: x0, z: z0, data: Float32Array.from(out), tint: Uint8Array.from(tints), count: out.length / STRIDE };
   }
 

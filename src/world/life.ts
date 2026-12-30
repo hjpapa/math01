@@ -180,7 +180,7 @@ export class Life {
     this.boats.push({ mesh, path });
   }
 
-  update(eye: Vector3, distance: number, time: number, calm: boolean) {
+  update(distance: number, time: number, calm: boolean) {
     const m = this.matrix;
     for (const { mesh, path } of this.boats) {
       path.forEach(({ a, b, speed, phase }, i) => {
@@ -226,7 +226,6 @@ export class Life {
       w.instanceMatrix.needsUpdate = true;
       if (w.instanceColor) w.instanceColor.needsUpdate = true;
     });
-    void eye;
   }
 
   dispose() {

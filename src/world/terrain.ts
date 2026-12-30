@@ -19,7 +19,7 @@ import {
 } from 'three';
 import { clamp, noise2 } from '../engine/noise';
 import type { Quality } from '../engine/quality';
-import { shade, shared } from '../engine/shading';
+import { shade } from '../engine/shading';
 import type { Ground } from './ground';
 import { Cover, type Season } from './pack';
 import { paintTile, SOIL_CELLS, TILE, type Painted, type TileIndex } from './paint';
@@ -630,5 +630,3 @@ function splat(ground: Ground) {
   t.needsUpdate = true;
   return t;
 }
-
-void shared;
