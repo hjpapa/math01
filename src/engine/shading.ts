@@ -78,6 +78,9 @@ export const FRAGMENT_LIB = /* glsl */ `
     if (fade<=0.) return vec3(0.);
     vec4 m = texture2D(uLocal,uv);
     float above = p.y-(uLocalBox.w+m.a*127.5);
+    #ifdef OUTDOORS
+    m.b = 0.;
+    #endif
     return vec3(m.r*m.r*2.*smoothstep(11.,4.,above),m.g*m.g*2.5*smoothstep(9.,2.,above),m.b*step(abs(above-3.),5.4))*fade;
   }
   /** Low beam: wide and even near the car, a bright core ahead, cut off above the horizon. */
@@ -279,6 +282,8 @@ export interface Look {
   porous?: number;
   /** Keep snow and rain off (interiors, glass, vehicles). */
   sheltered?: boolean;
+  /** Never inside a tunnel: hillsides, trees and houses above it stay in daylight. */
+  outdoors?: boolean;
   /** Extra light thrown back at the headlights by signs and road paint. */
   reflective?: number;
   /** Extra GLSL replacing chunk markers. */
@@ -302,7 +307,7 @@ const WORLD_POSITION = /* glsl */ `
 
 /** Apply the shared lighting to a built-in material. Call once, before first use. */
 export function shade<T extends Material>(material: T, look: Look = {}): T {
-  const { leaf = 0, porous = 0.6, sheltered = false, reflective = 0 } = look;
+  const { leaf = 0, porous = 0.6, sheltered = false, reflective = 0, outdoors = false } = look;
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, shared, look.uniforms);
     let vertex = shader.vertexShader
@@ -316,6 +321,7 @@ export function shade<T extends Material>(material: T, look: Look = {}): T {
         .replace('#include <fog_fragment>', 'gl_FragColor.rgb = aerial( gl_FragColor.rgb, vWorld );')
         .replace('void main() {', 'float skyOpen = 1.;\nfloat snowCover = 1.;\nvoid main() {');
     if (leaf) fragment = `#define LEAF ${leaf.toFixed(3)}\n` + fragment;
+    if (outdoors) fragment = '#define OUTDOORS\n' + fragment;
     if (reflective) fragment = `#define REFLECTIVE ${reflective.toFixed(3)}\n` + fragment;
     if (!sheltered)
       fragment = fragment.replace(
@@ -339,7 +345,7 @@ export function shade<T extends Material>(material: T, look: Look = {}): T {
     shader.vertexShader = vertex;
     shader.fragmentShader = fragment;
   };
-  material.customProgramCacheKey = () => [look.id ?? '', leaf, porous, sheltered, reflective].join('|');
+  material.customProgramCacheKey = () => [look.id ?? '', leaf, porous, sheltered, reflective, outdoors].join('|');
   return material;
 }
 

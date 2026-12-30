@@ -2443,3 +2443,23 @@ nav {
   color: #9fb6c8;
   letter-spacing: 0;
 }
+
+/* Four shortcuts in two tidy rows on tall screens. */
+@media (orientation: portrait) {
+  .shortcuts {
+    display: grid;
+    grid-template-columns: max-content max-content;
+    justify-content: center;
+    column-gap: 1.6em;
+    row-gap: 0;
+  }
+  .shortcuts button + button {
+    margin-left: 0;
+  }
+  .shortcuts button + button:before {
+    display: none;
+  }
+  .hero {
+    bottom: calc(var(--safe-bottom) + max(96px, 12dvh));
+  }
+}

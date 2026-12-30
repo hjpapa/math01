@@ -321,6 +321,7 @@ export class Forest {
     this.far = shade(new MeshLambertMaterial({ map: color, side: DoubleSide }), {
       id: 'portrait' + small,
       leaf: 0.75,
+      outdoors: true,
       sheltered: true,
       uniforms: { uBump: { value: bump }, uLuma: { value: luma }, uFrame: { value: frames } },
       vertex: (s) =>
@@ -388,6 +389,7 @@ export class Forest {
       {
         id: 'tree',
         leaf: 1,
+        outdoors: true,
         sheltered: true,
         vertex: (s) =>
           s

@@ -82,8 +82,9 @@ export function guessTier(): Tier {
   gl.getExtension('WEBGL_lose_context')?.loseContext();
   if (/swiftshader|llvmpipe|software|basic render/i.test(name)) return 'low';
   if (matchMedia('(pointer:coarse)').matches) return /Apple GPU|Adreno \(TM\) [78]\d\d|Mali-G[67]\d\d|Immortalis|Xclipse/i.test(name) ? 'medium' : 'low';
-  if (/RTX|Radeon RX [67-9]\d{3}|Apple M\d+ (Pro|Max|Ultra)|Arc/i.test(name)) return 'high';
-  if (/GTX|Radeon|Apple M|Apple GPU|NVIDIA/i.test(name)) return 'high';
+  if (/RTX|GTX|NVIDIA|Radeon|Apple M|Apple GPU|Arc\b/i.test(name)) return 'high';
+  // Older processors with built-in graphics.
+  if (/Intel.*(U?HD Graphics)|Mali|Adreno|PowerVR/i.test(name)) return 'low';
   return 'medium';
 }
 
@@ -112,6 +113,7 @@ export class WorldStage {
   private packs = new Map<CourseKey, Promise<Pack>>();
   private trip?: Trip;
   private slow = software();
+  private alive = true;
   private size = { w: 0, h: 0, scale: 1 };
   private look = 0;
   private sway = 0;
@@ -130,10 +132,13 @@ export class WorldStage {
   /** Another scene has used the shared light; it has to be put back. */
   stale = false;
 
-  constructor(private container: HTMLElement) {
+  constructor(
+    private container: HTMLElement,
+    lost: () => void = () => {},
+  ) {
     this.renderer = new WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
     this.renderer.info.autoReset = false;
-    this.renderer.domElement.addEventListener('webglcontextlost', (e) => e.preventDefault());
+    this.renderer.domElement.addEventListener('webglcontextlost', () => this.alive && lost());
     container.replaceChildren(this.renderer.domElement);
     this.sky = new SkyDome(this.renderer, this.scene, asset('sky/'));
     this.falling = new Precipitation(this.scene, this.slow ? 1600 : 3600);
@@ -226,7 +231,7 @@ export class WorldStage {
     this.local!.set(night || time === 'sunset' || (dim && time !== 'day'));
     // Lamps are as bright as lamps are; how bright they look depends on the exposure.
     shared.uLamp.value.setScalar(night ? 0.3 : time === 'sunset' ? 0.42 : dim ? 0.3 : 0);
-    shared.uTunnel.value.set(1.12, 1, 0.8).multiplyScalar(3 / (sky.exposure * (night ? 0.55 : 2.4)));
+    shared.uTunnel.value.set(1.16, 1, 0.76).multiplyScalar(1.75 / (sky.exposure * (night ? 0.55 : 2.4)));
     this.fleet!.setLight(night, sky.exposure);
     this.adapt = 1;
     this.stale = false;
@@ -492,6 +497,7 @@ export class WorldStage {
   }
 
   dispose() {
+    this.alive = false;
     this.clear();
     this.falling.dispose();
     this.sky.dispose();

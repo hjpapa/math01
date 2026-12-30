@@ -92,6 +92,8 @@ const FRAGMENT = /* glsl */ `
     float edge = uNight>0. ? smoothstep(.99984,.99988,cosSun) : smoothstep(.99990,.999955,cosSun);
     vec3 disc = uNight>0. ? vec3(1.,.96,.88)*uNight*(1.4+.5*sin(ray.x*900.)*sin(ray.y*700.)) : uLight*7.;
     color += disc*edge*(1.-uProbe);
+    // Glare around the sun.
+    if (uNight<=0.) color += uLight*(exp((cosSun-1.)*2600.)*1.5+exp((cosSun-1.)*260.)*.16)*(1.-uMix.y)*(1.-uProbe);
 
     float el = asin(clamp(ray.y,0.,1.));
     vec2 uv = vec2((atan(ray.z,ray.x)-uSunAngle)*.15915494+uTime*.000012,1.-(1.-pow(el/1.5707963,.6666667)));

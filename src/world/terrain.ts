@@ -223,6 +223,8 @@ const ALBEDO = /* glsl */ `
     #endif
     #ifdef PAINT
     vec4 paint = texture2D(uPaint,(p-uTile.xy)*uTile.z);
+    // Old lanes do not run up the face of a cutting.
+    paint *= smoothstep(.70,.86,up.y);
     if (paint.a>.004){
       vec3 c = paint.rgb/paint.a; c = pow(c,vec3(2.2));
       float grit = soft(p*2.7)*.5+soft(p*9.)*.5;
@@ -340,6 +342,7 @@ export class Terrain {
     return shade(m, {
       id: 'land' + kind + this.portals.length,
       porous: 0.75,
+      outdoors: true,
       uniforms: { ...this.uniforms, ...extra },
       vertex: (s) =>
         s

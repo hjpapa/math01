@@ -8,7 +8,7 @@ import type { ClassicStage } from './classic/index';
 import type { Tier } from './engine/quality';
 import { Director, orbitShot } from './game/director';
 import { CARS, Drive } from './game/drive';
-import { PLACES, placeAt, placeById, type Place } from './game/places';
+import { PLACES, placeAt, placeById, placesOf, type Place } from './game/places';
 import { COURSES, COURSE_NAMES, LOOP_STOPS, courseStops, mapLinks, roadFrame, stopIndex, stops, wrap } from './game/route';
 import { parseDensity } from './game/traffic';
 import { SEASONS, TIMES, WEATHERS, parseTrip, type Trip } from './game/trip';
@@ -74,6 +74,8 @@ let { trip, place: destination } = firstTrip(),
   shown: Place | undefined,
   shownFor = 0,
   toured = new Set<string>(),
+  /** Seconds since the tour last lingered over a sight. */
+  between = 0,
   autoTier: Tier = recall<Tier>('chungju.tier') ?? guessTier();
 
 const tier = (): Tier => (qualityInput.value === 'auto' ? autoTier : (qualityInput.value as Tier)),
@@ -199,7 +201,7 @@ function prepare(next: Trip, at: number) {
       }
     } else if (!isWorld(stage)) {
       stage?.dispose();
-      stage = new WorldStage($('scene'));
+      stage = new WorldStage($('scene'), recoverGraphics);
     }
     if (isWorld(stage) && stage.struggling && qualityInput.value === 'auto') {
       autoTier = ({ ultra: 'high', high: 'medium', medium: 'low', low: 'low' } as const)[autoTier];
@@ -261,6 +263,31 @@ function newDrive() {
   drive.odometer = odometer;
   drive.moveTo(startAt());
   return drive;
+}
+
+/** The browser took the graphics card away (sleep, memory pressure): build the scene again. */
+async function recoverGraphics() {
+  if (busy) return;
+  const was = mode,
+    at = drive?.distance ?? startAt();
+  cancelAnimationFrame(frame);
+  if (was === 'photo') closePhoto();
+  if (mode === 'driving') pause();
+  stage?.dispose();
+  stage = undefined;
+  if (was === 'menu') return;
+  busy = true;
+  panel.close();
+  try {
+    await withLoading(trip, at);
+    stage!.settle(roadFrame(at).position);
+    toast('그래픽 장치가 초기화되어 풍경을 다시 불러왔습니다.');
+  } catch (error) {
+    fail(error);
+  } finally {
+    busy = false;
+    openPanel('paused');
+  }
 }
 
 /** Take over new choices; `move` also starts again from the chosen stop. */
@@ -497,8 +524,9 @@ function tick(now: number) {
         else {
           toured.add(place.id);
           director.reset();
+          between = 0;
         }
-      }
+      } else if ((between += dt) > 17 && !busy) leap();
       view.shot ??= director.next(drive, dt);
       if (director.fresh) blink();
     }
@@ -529,6 +557,7 @@ function startTour() {
   if (mode !== 'driving' || trip.classic || !drive) return;
   if (tour) return endTour();
   tour = true;
+  between = 0;
   toured = new Set();
   drive.auto = true;
   director?.reset();
@@ -536,6 +565,53 @@ function startTour() {
   $('tour-note').hidden = false;
   $('hud').classList.add('touring');
   blink();
+}
+
+/** The tour cuts from sight to sight, and on to the next course when all have been seen. */
+async function leap() {
+  if (!drive || !stage) return;
+  const at = wrap(drive.distance),
+    { length } = COURSES[trip.course],
+    ahead = (p: Place) => (p.from - at + length) % length,
+    next = placesOf(trip.course)
+      .filter((p) => !toured.has(p.id))
+      .sort((a, b) => ahead(a) - ahead(b))[0];
+  between = 0;
+  if (next && ahead(next) < 420) return;
+  busy = true;
+  const cover = $('blink');
+  cover.classList.remove('go');
+  cover.style.opacity = '1';
+  await nextFrame();
+  await nextFrame();
+  try {
+    if (next) drive.moveTo((next.from - 130 + length) % length);
+    else {
+      const keys = Object.keys(COURSES) as Trip['course'][],
+        course = keys[(keys.indexOf(trip.course) + 1) % keys.length],
+        [season, time] = placesOf(course)[0].best.split(' · '),
+        find = <T extends string>(names: Record<T, string>, name: string) => (Object.keys(names) as T[]).find((k) => names[k] === name);
+      trip = { ...trip, course, departure: 0, season: find(SEASONS, season) ?? trip.season, time: find(TIMES, time) ?? trip.time };
+      destination = undefined;
+      cancelAnimationFrame(frame);
+      await withLoading(trip, 0);
+      newDrive();
+      toured.clear();
+    }
+    drive!.auto = true;
+    drive!.speed = 11;
+    stage.settle(roadFrame(drive!.distance).position);
+    director?.reset();
+    last = 0;
+    if (!next && mode === 'driving') frame = requestAnimationFrame(tick);
+  } catch (error) {
+    fail(error);
+    openPanel('paused');
+  } finally {
+    busy = false;
+    cover.style.opacity = '';
+    blink();
+  }
 }
 
 function endTour() {
@@ -729,5 +805,7 @@ document.addEventListener('visibilitychange', () => {
 applySettings();
 refreshCover();
 if (touch) $('tour-note').innerHTML = '<b>자동 투어</b> 핸들 버튼을 다시 누르면 직접 운전합니다';
-// The menu is usable at once; the landscape follows when the page has settled.
-if (livelyCover()) wait(500).then(() => (window.requestIdleCallback ?? setTimeout)(() => attract()));
+// ?tour=1 turns the page into a display that shows Chungju by itself.
+if (new URLSearchParams(location.search).get('tour') === '1') wait(300).then(startDrive).then(startTour);
+// Otherwise the menu is usable at once and the landscape follows when the page has settled.
+else if (livelyCover()) wait(500).then(() => (window.requestIdleCallback ?? setTimeout)(() => attract()));

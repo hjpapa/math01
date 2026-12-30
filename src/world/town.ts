@@ -157,6 +157,7 @@ export class FacadeMaterial {
     this.material = shade(m, {
       id: 'facade',
       porous: 0.35,
+      outdoors: true,
       uniforms: { uFacade: { value: colour }, uRelief: { value: relief }, uNight: this.night },
       vertex: (s) =>
         s
