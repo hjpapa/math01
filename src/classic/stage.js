@@ -14,24 +14,22 @@ import {
   SpotLight,
   WebGLRenderer,
 } from 'three';
-import { CARS } from '../game/drive.js';
-import { courseKey, mapRoute, roadFrame, routeLength, selectRoute, sightAt } from '../game/route.js';
-import { DEFAULT_TRIP, PAINTS } from '../game/trip.js';
+import { CARS } from '../game/drive';
+import { courseKey, roadFrame, routeLength, selectRoute } from '../game/route';
+import { DEFAULT_TRIP, PAINTS } from '../game/trip';
 import { UP } from '../lib/consts.js';
 import { disposeTree } from '../lib/geometry.js';
-import { buildLoopRoad } from '../loop/highway.js';
+import { buildLoopRoad } from './highway.js';
 import {
   buildLakeWalk,
   buildLoopLake,
   buildLoopLandmarks,
   buildLoopNature,
   buildLoopTown,
-} from '../loop/scenery.js';
-import { buildMapScenery } from './landmarks.js';
-import { buildRoad } from './road.js';
+} from './scenery.js';
 import { applyLight, createSky } from './sky.js';
-import { createPlayerCar } from '../vehicles/player-car.js';
-import { createTrafficView } from '../vehicles/traffic-models.js';
+import { createPlayerCar } from './vehicles/player-car.js';
+import { createTrafficView } from './vehicles/traffic-models.js';
 
 const { damp, lerp, smoothstep } = MathUtils;
 
@@ -104,31 +102,29 @@ export function createStage(
     return (E) => Z(b.time);
   }
   function y(O) {
-    if (!d || O.course !== b.course || !!O.classic != !!b.classic) {
-      const E = !!mapRoute,
-        q = courseKey,
-        K = new Scene();
-      (selectRoute(O.course, !O.classic), (h = 4107));
+    if (!d || O.course !== b.course) {
+      const K = new Scene();
+      (selectRoute(O.course), (h = 4107));
       try {
-        const n1 = mapRoute ? buildRoad(K, mapRoute) : buildLoopRoad(K);
-        let Q;
-        if (mapRoute) {
-          const p1 = buildMapScenery(K, mapRoute, v.water, p);
-          Q = (g1) => p1(b.time, g1, X);
-        } else
-          (buildLoopNature(K, p),
-            (Q =
-              courseKey === 'west'
-                ? x(K)
-                : courseKey === 'lake'
-                  ? buildLoopLake(K)
-                  : buildLoopLandmarks(K, courseKey)),
-            courseKey === 'lake' && buildLakeWalk(K));
-        ((v.backdrop.visible = !mapRoute), d && disposeTree(d), s.add(K), (d = K), (m = Q), (w = n1));
+        const n1 = buildLoopRoad(K);
+        buildLoopNature(K, p);
+        const Q =
+          courseKey === 'west'
+            ? x(K)
+            : courseKey === 'lake'
+              ? buildLoopLake(K)
+              : buildLoopLandmarks(K, courseKey);
+        (courseKey === 'lake' && buildLakeWalk(K),
+          (v.backdrop.visible = true),
+          d && disposeTree(d),
+          s.add(K),
+          (d = K),
+          (m = Q),
+          (w = n1));
       } catch (n1) {
-        throw (disposeTree(K), selectRoute(q, E), n1);
+        throw (disposeTree(K), n1);
       }
-    }
+    } else selectRoute(O.course);
     const Z = PAINTS[O.paint].hex;
     if (!P || O.model !== b.model) {
       const E = createPlayerCar(O.model, Z);
@@ -164,7 +160,7 @@ export function createStage(
     H = 0,
     z = 0,
     N = 0;
-  function j(O, Z, E, q = 1, K = false, n1 = 0, Q = false) {
+  function j(O, Z, E, q = 1, K = false, n1 = 0) {
     (r && (k ? O.speed === 0 : Math.abs(O.speed) > 1) && ((k = !k), S(X)), (T += Z));
     const { position: p1, forward: g1, right: z1 } = roadFrame(O.distance);
     p1.addScaledVector(z1, O.offset);
@@ -185,9 +181,8 @@ export function createStage(
       .addScaledVector(ne, -j1)
       .addScaledVector(z1, H - O.offset);
     const L = f.position.clone().sub(p1).dot(z1) + O.offset,
-      l1 = mapRoute?.at(O.distance),
-      c1 = l1 ? l1.half - 0.52 : 5.1,
-      s1 = l1 && (l1.tunnel > 0 || l1.style === 'arterial') ? l1.median + 0.36 : -c1;
+      c1 = 5.1,
+      s1 = -c1;
     (f.position.addScaledVector(z1, MathUtils.clamp(L, s1, c1) - L),
       (f.position.y += a1 + lerp(2.46 + k1 * 0.74, 1.55, M1)));
     const o1 = p1
@@ -209,21 +204,10 @@ export function createStage(
       !K && M1 && f.aspect >= 1.2
         ? f.setViewOffset(f.aspect, 1, -0.201 * f.aspect * M1, -0.091 * M1, f.aspect, 1)
         : f.view?.enabled && f.clearViewOffset());
-    const b1 = Q ? sightAt(mapRoute, O.distance) : undefined;
-    if (b1) {
-      (f.view?.enabled && f.clearViewOffset(),
-        f.position.copy(b1.camera ?? p1),
-        b1.camera || (f.position.y += 5.3));
-      const $ = b1.point.distanceTo(f.position);
-      f.lookAt(b1.point);
-      const h1 = Math.max(1, 1.32 / f.aspect);
-      f.fov = MathUtils.clamp((2 * Math.atan((0.613 * b1.width * h1) / $) * 180) / Math.PI, 23, 82);
-    }
     f.updateProjectionMatrix();
     const d1 = MathUtils.euclideanModulo(O.distance, routeLength),
-      w1 = l1
-        ? l1.tunnel
-        : courseKey === 'river' || courseKey === 'west'
+      w1 =
+        courseKey === 'river' || courseKey === 'west'
           ? 0
           : Math.min(smoothstep(d1, 3668, 3682), 1 - smoothstep(d1, 4238, 4252)),
       O1 = Math.cos((d1 * Math.PI) / 6),
@@ -251,5 +235,9 @@ export function createStage(
     resize: S,
     draw: j,
     configure: y,
+    canvas: o.domElement,
+    dispose() {
+      (d && disposeTree(d), P && disposeTree(P.group), o.dispose(), o.forceContextLoss(), o.domElement.remove());
+    },
   };
 }

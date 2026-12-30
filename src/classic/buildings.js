@@ -11,7 +11,7 @@ import {
   SRGBColorSpace,
   Vector3,
 } from 'three';
-import { roadFrame } from '../game/route.js';
+import { roadFrame } from '../game/route';
 import { SIDES, UP, WHITE } from '../lib/consts.js';
 import { compactGeometry } from '../lib/geometry.js';
 

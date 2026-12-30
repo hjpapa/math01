@@ -9,7 +9,7 @@ import {
   MeshPhongMaterial,
   RepeatWrapping,
 } from 'three';
-import { courseKey, roadFrame } from '../game/route.js';
+import { courseKey, roadFrame } from '../game/route';
 import { SIDES, UP } from '../lib/consts.js';
 import { canvas2d, compactGeometry, signTexture } from '../lib/geometry.js';
 

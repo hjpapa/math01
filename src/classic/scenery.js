@@ -26,7 +26,7 @@ import {
   UniformsUtils,
   Vector3,
 } from 'three';
-import { CROSSINGS, LOOP, courseKey, roadFrame } from '../game/route.js';
+import { CROSSINGS, LOOP, courseKey, roadFrame } from '../game/route';
 import { SIDES, UP } from '../lib/consts.js';
 import {
   Block,
@@ -36,8 +36,8 @@ import {
   buildTower,
   facadeMaterial,
   roadsideFrame,
-} from '../scene/buildings.js';
-import { createPlants, groundTexture } from '../scene/foliage.js';
+} from './buildings.js';
+import { createPlants, groundTexture } from './foliage.js';
 import {
   BLOSSOM,
   GRANITE,
@@ -60,7 +60,7 @@ import {
   raise,
   roadside,
   sideFrame,
-} from '../scene/props.js';
+} from './props.js';
 
 const { lerp, smoothstep } = MathUtils;
 const { PI, cos, sin } = Math;

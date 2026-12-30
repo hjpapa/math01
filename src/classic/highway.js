@@ -7,7 +7,7 @@ import {
   MeshLambertMaterial,
   MeshPhongMaterial,
 } from 'three';
-import { COURSE_NAMES, CROSSINGS, LOOP, courseKey, roadFrame } from '../game/route.js';
+import { COURSE_NAMES, CROSSINGS, LOOP, courseKey, roadFrame } from '../game/route';
 import { SIDES, WHITE } from '../lib/consts.js';
 import { canvas2d, signTexture } from '../lib/geometry.js';
 import {
@@ -18,7 +18,7 @@ import {
   lampPoolMaterial,
   loopRoadUv,
   section,
-} from '../scene/mesh-kit.js';
+} from './mesh-kit.js';
 
 export const BRIDGE_AT = 2850;
 

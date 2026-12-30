@@ -1,6 +1,7 @@
 import {
   BackSide,
   Color,
+  DataUtils,
   DirectionalLight,
   LinearFilter,
   Mesh,
@@ -220,7 +221,7 @@ export class SkyDome {
       if (night) v.multiplyScalar(1.7);
     });
     const ring = sky.horizon.image.data as Uint16Array,
-      half = (await import('three')).DataUtils;
+      half = DataUtils;
     for (let i = 0; i < ring.length; i += 4)
       for (let c = 0; c < 3; c++) {
         const tint = this.veil.getComponent(c) * 0.8;

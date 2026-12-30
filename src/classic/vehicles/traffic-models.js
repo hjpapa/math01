@@ -15,8 +15,8 @@ import {
   SRGBColorSpace,
   Vector3,
 } from 'three';
-import { courseKey, inTunnel, roadFrame } from '../game/route.js';
-import { SIDES, WHITE } from '../lib/consts.js';
+import { courseKey, inTunnel, roadFrame } from '../../game/route';
+import { SIDES, WHITE } from '../../lib/consts.js';
 
 export const BLACK = 1053723;
 

@@ -1,0 +1,710 @@
+import '@fontsource/barlow-condensed/latin-900.css';
+import '@fontsource/barlow/latin-600.css';
+import '@fontsource/barlow/latin-800.css';
+import 'pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css';
+import './styles/main.css';
+import { Mixer } from './audio/mixer';
+import type { ClassicStage } from './classic/index';
+import type { Tier } from './engine/quality';
+import { Director, orbitShot } from './game/director';
+import { CARS, Drive } from './game/drive';
+import { PLACES, placeAt, placeById, type Place } from './game/places';
+import { COURSES, COURSE_NAMES, LOOP_STOPS, courseStops, mapLinks, roadFrame, stopIndex, stops, wrap } from './game/route';
+import { parseDensity } from './game/traffic';
+import { SEASONS, TIMES, WEATHERS, parseTrip, type Trip } from './game/trip';
+import { createCertificate } from './ui/certificate';
+import { createControls } from './ui/controls';
+import { $, nextFrame, recall, remember, wait } from './ui/dom';
+import { createGarage } from './ui/garage';
+import { Stamps, createGuide } from './ui/guide';
+import { updateHud } from './ui/hud';
+import { createPhoto } from './ui/photo';
+import { createPicker } from './ui/picker';
+import { WorldStage, guessTier, type View, type ViewMode } from './world/stage';
+
+type Mode = 'menu' | 'driving' | 'paused' | 'photo';
+type Page = 'options' | 'paused' | 'departure-options' | 'garage' | 'guide';
+
+const panel = $<HTMLDialogElement>('panel'),
+  startButton = $<HTMLButtonElement>('start'),
+  volumeInput = $<HTMLInputElement>('volume'),
+  trafficInput = $<HTMLSelectElement>('traffic'),
+  qualityInput = $<HTMLSelectElement>('quality'),
+  musicInput = $<HTMLInputElement>('music'),
+  voiceInput = $<HTMLInputElement>('voice'),
+  densityButtons = document.querySelectorAll<HTMLElement>('[data-density]'),
+  calm = matchMedia('(prefers-reduced-motion: reduce)').matches,
+  touch = matchMedia('(pointer: coarse)').matches,
+  mixer = new Mixer(),
+  stamps = new Stamps();
+
+// ---------------------------------------------------------------- what was chosen
+
+/** A shared link wins over the last visit. */
+function firstTrip(): { trip: Trip; place?: Place } {
+  const q = new URLSearchParams(location.search),
+    saved = (recall<Record<string, unknown>>('chungju.trip') ?? {}) as Record<string, unknown>,
+    place = placeById(q.get('place') ?? ''),
+    linked: Record<string, unknown> = {};
+  for (const key of ['course', 'season', 'time', 'weather', 'model']) if (q.has(key)) linked[key] = q.get(key);
+  if (q.has('stop')) linked.departure = Number(q.get('stop'));
+  if (q.has('paint')) linked.paint = Number(q.get('paint'));
+  if (place) linked.course = place.course;
+  if (Object.keys(linked).length) linked.classic = false;
+  return { trip: parseTrip({ ...saved, ...linked }), place };
+}
+
+let { trip, place: destination } = firstTrip(),
+  mode: Mode = 'menu',
+  viewMode: ViewMode = 'chase',
+  stage: WorldStage | ClassicStage | undefined,
+  drive: Drive | undefined,
+  director: Director | undefined,
+  /** Loading, or changing from one screen to the next. */
+  busy = false,
+  muted = false,
+  frame = 0,
+  last = 0,
+  spare = 0,
+  intro = 1,
+  tour = false,
+  visit: { place: Place; t: number } | undefined,
+  shown: Place | undefined,
+  shownFor = 0,
+  toured = new Set<string>(),
+  autoTier: Tier = recall<Tier>('chungju.tier') ?? guessTier();
+
+const tier = (): Tier => (qualityInput.value === 'auto' ? autoTier : (qualityInput.value as Tier)),
+  startsOf = (t: Trip) => (t.classic ? LOOP_STOPS[t.course] : courseStops(t.course)),
+  startAt = () => (destination && destination.course === trip.course && !trip.classic ? wrapTo(destination.from - 120) : startsOf(trip)[trip.departure].start),
+  wrapTo = (at: number) => {
+    const { length } = COURSES[trip.course];
+    return ((at % length) + length) % length;
+  },
+  isWorld = (s: typeof stage): s is WorldStage => s instanceof WorldStage;
+
+const controls = createControls($('touch'), $('scene'), () => mode === 'driving' && !visit),
+  openPicker = createPicker((course, departure, classic) => {
+    destination = undefined;
+    applyTrip({ ...trip, course, departure, classic: classic || undefined }, true);
+  }),
+  garage = createGarage((next) => applyTrip(next, false)),
+  guide = createGuide(stamps, (place) => {
+    destination = place;
+    const [season, time] = place.best.split(' · '),
+      find = <T extends string>(names: Record<T, string>, name: string) => (Object.keys(names) as T[]).find((k) => names[k] === name);
+    applyTrip(
+      { ...trip, course: place.course, classic: undefined, weather: 'clear', season: find(SEASONS, season) ?? trip.season, time: find(TIMES, time) ?? trip.time },
+      true,
+    );
+  }),
+  photo = createPhoto($('scene'), closePhoto, () => mixer.shutter());
+
+function refreshCover() {
+  const [lon, lat] = COURSES[trip.course].locations[trip.departure],
+    degrees = (v: number) => Math.floor(v) + '°' + String(Math.floor(v * 60) % 60).padStart(2, '0') + '′';
+  $('coordinates').textContent = trip.classic ? '6 KM   ·   THEME LOOP' : `${degrees(lat)} N   ${degrees(lon)} E`;
+  $('identity').textContent = COURSE_NAMES[trip.course][2].toUpperCase();
+  const season = trip.classic ? '' : SEASONS[trip.season] + ' ';
+  $('trip-title').textContent = `${COURSE_NAMES[trip.course][0]} ${season}${{ morning: '아침', day: '한낮', sunset: '노을', night: '밤' }[trip.time]} 드라이브`;
+  $('departure').textContent = destination && !trip.classic ? destination.name : startsOf(trip)[trip.departure].name;
+  $('vehicle-name').textContent = CARS[trip.model].name;
+  $('climate-name').textContent = `${season}${TIMES[trip.time]} · ${WEATHERS[trip.weather]}`;
+  $('stamp-count').textContent = `${stamps.count} / ${PLACES.length}`;
+}
+
+// ---------------------------------------------------------------- settings
+
+function applySettings() {
+  drive?.traffic.setDensity(parseDensity(trafficInput.value));
+  for (const b of densityButtons) b.setAttribute('aria-pressed', String(b.dataset.density === trafficInput.value));
+  const silent = muted || volumeInput.valueAsNumber === 0;
+  mixer.volume(silent ? 0 : volumeInput.valueAsNumber / 100);
+  mixer.music(musicInput.checked);
+  $('level').textContent = volumeInput.value + '%';
+  setIcon('sound', silent ? 'quiet' : 'speaker', silent ? '소리 켜기' : '음소거');
+  remember('chungju.settings', {
+    v: 2, muted, volume: volumeInput.valueAsNumber, quality: qualityInput.value, traffic: trafficInput.value, music: musicInput.checked, voice: voiceInput.checked,
+  });
+}
+
+function setIcon(id: string, icon: string, label: string) {
+  const b = $(id);
+  b.querySelector('use')!.setAttribute('href', '#' + icon);
+  b.setAttribute('aria-label', label);
+  b.title = label;
+}
+
+{
+  const s = recall<Record<string, unknown>>('chungju.settings') ?? {};
+  volumeInput.value = '55';
+  if (Number.isFinite(s.volume)) volumeInput.valueAsNumber = s.volume as number;
+  if (s.v === 2 && ['auto', 'ultra', 'high', 'medium', 'low'].includes(s.quality as string)) qualityInput.value = s.quality as string;
+  trafficInput.value = parseDensity(s.traffic);
+  musicInput.checked = s.music !== false;
+  voiceInput.checked = s.voice === true;
+  muted = s.muted === true;
+}
+volumeInput.oninput = () => {
+  muted = false;
+  applySettings();
+};
+for (const b of densityButtons)
+  b.onclick = () => {
+    trafficInput.value = parseDensity(b.dataset.density);
+    applySettings();
+  };
+trafficInput.onchange = musicInput.onchange = voiceInput.onchange = applySettings;
+qualityInput.onchange = applySettings;
+$('sound').onclick = () => {
+  muted = !muted;
+  if (volumeInput.valueAsNumber === 0) {
+    volumeInput.value = '55';
+    muted = false;
+  }
+  applySettings();
+};
+
+const fullscreenButton = $('fullscreen');
+fullscreenButton.hidden = !document.fullscreenEnabled;
+fullscreenButton.onclick = async () => {
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen();
+    else await document.documentElement.requestFullscreen();
+  } catch {
+    fullscreenButton.hidden = true;
+  }
+};
+document.addEventListener('fullscreenchange', () => {
+  const on = !!document.fullscreenElement;
+  setIcon('fullscreen', on ? 'small' : 'full', on ? '전체 화면 종료' : '전체 화면');
+});
+
+// ---------------------------------------------------------------- preparing the landscape
+
+let chain: Promise<unknown> = Promise.resolve();
+
+/** Build the stage for a trip; calls queue up so that the last one wins. */
+function prepare(next: Trip, at: number, progress: (share: number) => void = () => {}) {
+  const job = chain.then(async () => {
+    if (next.classic) {
+      if (!stage || isWorld(stage)) {
+        const { ClassicStage } = await import('./classic/index');
+        stage?.dispose();
+        stage = new ClassicStage($('scene'));
+      }
+    } else if (!isWorld(stage)) {
+      stage?.dispose();
+      stage = new WorldStage($('scene'));
+    }
+    if (isWorld(stage) && stage.struggling && qualityInput.value === 'auto') {
+      autoTier = ({ ultra: 'high', high: 'medium', medium: 'low', low: 'low' } as const)[autoTier];
+      remember('chungju.tier', autoTier);
+    }
+    await stage!.configure(next, tier(), at, progress);
+    director = isWorld(stage) ? new Director(stage.world!.ground) : undefined;
+  });
+  chain = job.catch(() => {});
+  return job;
+}
+
+const STEPS: [number, string][] = [
+  [0.45, '실측 지형과 건물을 내려받는 중'],
+  [0.6, '하늘과 햇빛을 계산하는 중'],
+  [0.8, '숲과 거리를 심는 중'],
+  [1, '도로를 까는 중'],
+];
+
+async function withLoading(next: Trip, at: number) {
+  const box = $('loading'),
+    places = PLACES.filter((p) => p.course === next.course),
+    tip = places[Math.floor(Math.random() * places.length)],
+    show = (share: number) => {
+      $('loading-bar').style.width = Math.round(share * 100) + '%';
+      $('loading-step').textContent = STEPS.find(([s]) => share <= s)?.[1] ?? '';
+    };
+  $('loading-title').textContent = COURSE_NAMES[next.course][0] + (next.classic ? ' 테마 순환' : ` ${SEASONS[next.season]} ${TIMES[next.time]}`);
+  $('loading-tip').textContent = next.classic ? COURSE_NAMES[next.course][1] : `${tip.name} — ${tip.lead}`;
+  show(0.02);
+  box.hidden = false;
+  await nextFrame();
+  await nextFrame();
+  try {
+    await prepare(next, at, show);
+  } finally {
+    box.hidden = true;
+  }
+}
+
+function fail(error: unknown) {
+  console.error(error);
+  const text = navigator.onLine
+    ? '3D 화면을 열 수 없습니다. 브라우저의 WebGL 2 및 그래픽 가속 설정을 확인하거나, 환경 설정에서 그래픽 품질을 낮춰 주세요.'
+    : '인터넷 연결이 끊어져 코스를 불러오지 못했습니다. 연결한 뒤 다시 시도해 주세요.';
+  $('error').textContent = $('picker-error').textContent = text;
+  $('error').hidden = $('picker-error').hidden = false;
+}
+
+function newDrive() {
+  const odometer = drive?.odometer ?? 0;
+  drive = new Drive(trip.model, parseDensity(trafficInput.value));
+  drive.odometer = odometer;
+  drive.moveTo(startAt());
+  return drive;
+}
+
+/** Take over new choices; `move` also starts again from the chosen stop. */
+async function applyTrip(next: Trip, move: boolean) {
+  if (busy) return;
+  if (!move && next.course !== trip.course) move = true;
+  const old = trip,
+    at = mode === 'menu' || move || !drive ? undefined : drive.distance,
+    speed = drive?.speed ?? 0;
+  trip = { ...next };
+  garage.close();
+  panel.close();
+  remember('chungju.trip', trip);
+  refreshCover();
+  if (mode === 'menu') {
+    startButton.focus({ preventScroll: true });
+    liveFrom = 0;
+    if (stage) attract();
+    return;
+  }
+  busy = true;
+  endTour();
+  try {
+    const target = at ?? startAt();
+    if (stage!.needsBuild(trip, tier())) await withLoading(trip, target);
+    else await prepare(trip, target);
+    if (at === undefined || !drive || !!old.classic !== !!trip.classic) newDrive();
+    else {
+      // The same road under a new sky, perhaps in another car.
+      const before = drive;
+      drive = new Drive(trip.model, before.traffic.density);
+      Object.assign(drive, { distance: at, odometer: before.odometer, offset: before.offset, speed: Math.min(speed, CARS[trip.model].top / 3.6) });
+    }
+    stage!.settle(roadFrame(drive!.distance).position);
+    busy = false;
+    resume();
+  } catch (error) {
+    fail(error);
+    trip = old;
+    refreshCover();
+    openPanel('paused');
+  } finally {
+    busy = false;
+  }
+}
+
+// ---------------------------------------------------------------- opening screen
+
+const livelyCover = () => !touch && !calm && !(navigator as { connection?: { saveData?: boolean } }).connection?.saveData;
+
+let liveFrom = 9000;
+
+/** Let the landscape play behind the menu, filmed like a travel programme. */
+async function attract() {
+  cancelAnimationFrame(frame);
+  if (mode !== 'menu' || busy || !livelyCover()) return;
+  const wish = trip;
+  try {
+    await prepare(wish, startAt());
+  } catch (error) {
+    console.warn(error);
+    return;
+  }
+  if (mode !== 'menu' || busy || wish !== trip) return;
+  newDrive();
+  drive!.odometer = 0;
+  drive!.auto = true;
+  drive!.speed = 12;
+  director?.reset();
+  last = 0;
+  cancelAnimationFrame(frame);
+  frame = requestAnimationFrame(attractTick);
+}
+
+function attractTick(now: number) {
+  if (mode !== 'menu' || busy || !stage || !drive) return;
+  frame = requestAnimationFrame(attractTick);
+  if (panel.open || document.hidden) {
+    last = 0;
+    return;
+  }
+  const dt = last ? Math.min((now - last) / 1000, 0.08) : 0;
+  last = now;
+  for (let t = dt; t > 0; t -= 1 / 60) drive.step(controls.input, Math.min(t, 1 / 60));
+  const shot = director?.next(drive, dt);
+  if (director?.fresh) blink();
+  stage.draw(drive, dt, { mode: 'chase', look: 0, intro: shot ? 1 : 0.2, shot, aside: true });
+  // The key art gets a few seconds of its own before the live picture takes over.
+  if (now > liveFrom) $('cover').classList.add('live');
+}
+
+function blink() {
+  const b = $('blink');
+  b.classList.remove('go');
+  void b.offsetWidth;
+  b.classList.add('go');
+}
+
+async function startDrive() {
+  if (mode !== 'menu' || panel.open || busy) return;
+  busy = true;
+  mixer.prepare();
+  startButton.disabled = true;
+  $('error').hidden = true;
+  cancelAnimationFrame(frame);
+  try {
+    if (!stage || stage.busy || stage.needsBuild(trip, tier())) await withLoading(trip, startAt());
+    else await prepare(trip, startAt());
+    newDrive();
+    drive!.odometer = 0;
+    stage!.settle(roadFrame(drive!.distance).position);
+    intro = calm ? 1 : 0;
+    $('cover').classList.add('leaving');
+    $('cover').inert = true;
+    busy = false;
+    resume();
+    if (document.hidden) pause();
+  } catch (error) {
+    fail(error);
+  } finally {
+    busy = false;
+    startButton.disabled = false;
+  }
+}
+
+function goHome() {
+  mode = 'menu';
+  endTour();
+  panel.close();
+  for (const id of ['hud', 'view', 'pause-game', 'tour-toggle', 'photo-open']) $(id).hidden = true;
+  $('cover').inert = false;
+  $('cover').classList.remove('leaving');
+  refreshCover();
+  attract();
+  startButton.focus({ preventScroll: true });
+}
+
+// ---------------------------------------------------------------- driving
+
+function resume() {
+  if (!stage || !drive) return;
+  panel.close();
+  mode = 'driving';
+  $('hud').hidden = $('view').hidden = $('pause-game').hidden = false;
+  $('tour-toggle').hidden = $('photo-open').hidden = !!trip.classic;
+  last = spare = 0;
+  mixer.start();
+  cancelAnimationFrame(frame);
+  frame = requestAnimationFrame(tick);
+}
+
+function pause() {
+  if (mode !== 'driving') return;
+  mode = 'paused';
+  visit = undefined;
+  cancelAnimationFrame(frame);
+  mixer.pause();
+  speechSynthesis?.cancel();
+  controls.release();
+  openPanel('paused');
+}
+
+function speak(place: Place) {
+  if (!voiceInput.checked || muted || typeof speechSynthesis === 'undefined') return;
+  const say = new SpeechSynthesisUtterance(`${place.name}. ${place.story}`);
+  say.lang = 'ko-KR';
+  say.rate = 0.98;
+  say.voice = speechSynthesis.getVoices().find((v) => v.lang.startsWith('ko')) ?? null;
+  speechSynthesis.cancel();
+  speechSynthesis.speak(say);
+}
+
+/** Card, stamp and story when a sight comes into view. */
+function meet(place: Place | undefined, dt: number) {
+  const card = $('place-card');
+  if (place === shown) {
+    shownFor += dt;
+    if (shownFor > (tour ? 30 : 13)) card.classList.add('small');
+    return;
+  }
+  shown = place;
+  shownFor = 0;
+  card.hidden = !place;
+  if (!place) return;
+  const first = stamps.add(place.id);
+  card.classList.remove('small');
+  card.classList.toggle('new', first);
+  $('place-kind').textContent = first ? `새 명소 · ${place.kind}` : `${place.kind} · ${stamps.day(place.id)} 방문`;
+  $('place-name').textContent = place.name;
+  $('place-lead').textContent = place.lead;
+  $('place-story').textContent = place.story;
+  $('place-seal').textContent = place.name.slice(0, 2);
+  if (first) {
+    mixer.chime();
+    refreshCover();
+    if (stamps.complete) toast('명소 16곳을 모두 만났습니다! 명소 도감에서 완주 인증서를 받으세요.');
+  }
+  speak(place);
+}
+
+function tick(now: number) {
+  if (mode !== 'driving' || !stage || !drive) return;
+  frame = requestAnimationFrame(tick);
+  const dt = last ? Math.min(Math.max((now - last) / 1000, 0), 0.15) : 0;
+  last = now;
+  intro = Math.min(1, intro + dt / 1.9);
+  controls.poll();
+  if (tour && controls.touched()) endTour();
+  if (visit) {
+    visit.t += dt / 13;
+    if (visit.t >= 1) endVisit();
+  } else {
+    spare += dt;
+    for (; spare >= 1 / 120; spare -= 1 / 120) drive.step(controls.input, 1 / 120);
+  }
+  const place = trip.classic ? undefined : placeAt(trip.course, wrap(drive.distance));
+  meet(place, dt);
+
+  const view: View = { mode: viewMode, look: controls.lookAngle(), intro };
+  if (isWorld(stage)) {
+    const { ground } = stage.world!;
+    if (visit) view.shot = orbitShot(ground, visit.place, visit.place.orbit, visit.t);
+    else if (tour && director) {
+      // Linger over each sight once, otherwise follow the car.
+      if (place && !toured.has(place.id) && shownFor > 1.2) {
+        const t = (shownFor - 1.2) / 10;
+        if (t < 1) view.shot = orbitShot(ground, place, place.orbit, t);
+        else {
+          toured.add(place.id);
+          director.reset();
+        }
+      }
+      view.shot ??= director.next(drive, dt);
+      if (director.fresh) blink();
+    }
+  }
+  stage.draw(drive, dt, view);
+  mixer.update(drive, trip);
+  updateHud(drive, visit || tour ? undefined : place, stamps.found);
+}
+
+function recover() {
+  drive?.reset();
+  controls.release();
+  last = spare = 0;
+  intro = 1;
+  stage?.cut();
+}
+
+function toggleView() {
+  endTour();
+  viewMode = trip.classic ? (viewMode === 'hood' ? 'chase' : 'hood') : ({ chase: 'high', high: 'hood', hood: 'chase' } as const)[viewMode];
+  $('view').title = `시점 전환 (C) — ${{ chase: '따라가기', high: '높은 곳에서', hood: '보닛' }[viewMode]}`;
+  intro = 1;
+  stage?.cut();
+}
+
+function startTour() {
+  if (mode !== 'driving' || trip.classic || !drive) return;
+  if (tour) return endTour();
+  tour = true;
+  toured = new Set();
+  drive.auto = true;
+  director?.reset();
+  $('tour-toggle').setAttribute('aria-pressed', 'true');
+  $('tour-note').hidden = false;
+  $('hud').classList.add('touring');
+  blink();
+}
+
+function endTour() {
+  if (!tour) return;
+  tour = false;
+  if (drive) drive.auto = false;
+  $('tour-toggle').setAttribute('aria-pressed', 'false');
+  $('tour-note').hidden = true;
+  $('hud').classList.remove('touring');
+  blink();
+}
+
+function startVisit() {
+  if (mode !== 'driving' || visit) return endVisit();
+  const place = trip.classic || !drive ? undefined : placeAt(trip.course, wrap(drive.distance));
+  if (!place || !isWorld(stage)) return;
+  visit = { place, t: 0 };
+  controls.release();
+  $('hud').classList.add('touring');
+  $('place-card').classList.remove('small');
+  blink();
+}
+
+function endVisit() {
+  if (!visit) return;
+  visit = undefined;
+  spare = 0;
+  if (!tour) $('hud').classList.remove('touring');
+  blink();
+}
+
+function openPhoto() {
+  if (mode !== 'driving' || !isWorld(stage) || !drive || busy) return;
+  cancelAnimationFrame(frame);
+  mode = 'photo';
+  mixer.pause();
+  controls.release();
+  $('hud').hidden = true;
+  document.querySelector('nav')!.hidden = true;
+  const place = visit?.place ?? placeAt(trip.course, wrap(drive.distance));
+  photo.open({ stage, drive, trip, place: place?.name ?? `${COURSE_NAMES[trip.course][0]} ${stops[stopIndex(drive.distance)].name}` });
+}
+
+function closePhoto() {
+  if (mode !== 'photo') return;
+  photo.close();
+  document.querySelector('nav')!.hidden = false;
+  visit = undefined;
+  if (!tour) $('hud').classList.remove('touring');
+  resume();
+  stage?.cut();
+}
+
+let toastTimer = 0;
+function toast(text: string) {
+  $('toast').textContent = text;
+  $('toast').hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(() => ($('toast').hidden = true), 4200);
+}
+
+async function copyLink() {
+  const q = new URLSearchParams({ course: trip.course, season: trip.season, time: trip.time, weather: trip.weather, model: trip.model, paint: String(trip.paint) }),
+    place = drive && !trip.classic ? placeAt(trip.course, wrap(drive.distance)) : undefined;
+  if (place) q.set('place', place.id);
+  else q.set('stop', String(drive ? stopIndex(drive.distance) : trip.departure));
+  const url = `${location.origin}${location.pathname}?${q}`;
+  try {
+    if (touch && navigator.share) await navigator.share({ title: 'CHUNGJU DRIVE', url });
+    else {
+      await navigator.clipboard.writeText(url);
+      toast('링크를 복사했습니다. 받은 사람도 같은 풍경에서 출발합니다.');
+    }
+  } catch {
+    prompt('이 주소를 복사하세요', url);
+  }
+}
+
+// ---------------------------------------------------------------- panels
+
+const TITLES: Record<Page, string> = { garage: '드라이브 맞춤', options: '환경 설정', paused: '일시정지', guide: '충주 명소 도감', 'departure-options': '' };
+
+function openPanel(page: Page, car = true) {
+  $('picker-error').hidden = true;
+  if (garage.close() && isWorld(stage)) stage.restore();
+  for (const id of ['options', 'paused', 'departure-options', 'garage', 'guide']) $(id).hidden = id !== page;
+  panel.classList.toggle('showroom', page === 'garage');
+  panel.classList.toggle('select-stop', page === 'departure-options');
+  panel.classList.toggle('book', page === 'guide');
+  $('panel-title').textContent = TITLES[page] || (mode === 'menu' ? '출발지 선택' : '구간 이동');
+  if (!panel.open) panel.showModal();
+  if (page === 'options') {
+    $('reference-maps').hidden = !!trip.classic;
+    if (!trip.classic) {
+      const n = mode === 'menu' || !drive ? trip.departure : stopIndex(drive.distance),
+        { lat, lon, naver, google } = mapLinks(trip.course, n);
+      $('reference-name').textContent = courseStops(trip.course)[n].name;
+      $('reference-coordinates').textContent = `${lat.toFixed(5)}° N  ·  ${lon.toFixed(5)}° E`;
+      $('naver-map').setAttribute('href', naver);
+      $('google-map').setAttribute('href', google);
+    }
+    volumeInput.focus();
+  } else if (page === 'paused') {
+    $('share-link').hidden = !!trip.classic;
+    $('resume').focus();
+  } else if (page === 'garage') garage.open(trip, car, mode === 'paused');
+  else if (page === 'guide') guide.open();
+  else openPicker(trip.course, mode === 'menu' || !drive ? trip.departure : stopIndex(drive.distance), !!trip.classic);
+  panel.scrollTop = 0;
+}
+
+async function closePanel() {
+  const relight = garage.close(),
+    changed = !$('options').hidden && mode !== 'menu' && isWorld(stage) && stage.needsBuild(trip, tier());
+  if (relight && isWorld(stage)) stage.restore();
+  if (mode === 'menu') {
+    panel.close();
+    if (!$('options').hidden && stage) attract();
+  } else if (!$('paused').hidden) resume();
+  else if (changed) await applyTrip(trip, false);
+  else openPanel('paused');
+}
+
+panel.oncancel = (e) => {
+  e.preventDefault();
+  closePanel();
+};
+$('vehicles').onclick = $('edit-trip').onclick = () => busy || openPanel('garage');
+$('climate').onclick = () => busy || openPanel('garage', false);
+$('choose').onclick = $('jump').onclick = () => busy || openPanel('departure-options');
+$('open-guide').onclick = $('paused-guide').onclick = () => busy || openPanel('guide');
+$('settings').onclick = $('pause-options').onclick = () => busy || openPanel('options');
+$('certificate').onclick = () => createCertificate(stamps);
+$('share-link').onclick = copyLink;
+$('apply').onclick = $('exit').onclick = closePanel;
+$('resume').onclick = resume;
+$('pause-game').onclick = pause;
+$('home').onclick = goHome;
+$('reset').onclick = () => {
+  recover();
+  resume();
+};
+$('view').onclick = toggleView;
+$('sight').onclick = startVisit;
+$('tour-toggle').onclick = startTour;
+$('photo-open').onclick = openPhoto;
+startButton.onclick = startDrive;
+
+window.addEventListener('resize', () => {
+  stage?.resize();
+  photo.resize();
+  if (mode === 'paused' && stage && drive && !busy) stage.draw(drive, 0, { mode: viewMode, look: 0, intro: 1 });
+});
+window.addEventListener('orientationchange', controls.release);
+
+window.addEventListener('keydown', (e) => {
+  if (panel.open || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (mode === 'photo' && e.key === 'Escape') {
+    e.preventDefault();
+    closePhoto();
+    return;
+  }
+  if (mode === 'menu' && e.key === 'Enter' && !(e.target instanceof HTMLButtonElement)) {
+    e.preventDefault();
+    if (!e.repeat) startDrive();
+  }
+  if (mode !== 'driving' || e.repeat) return;
+  if (e.key === 'Escape') {
+    e.preventDefault();
+    if (visit) endVisit();
+    else pause();
+  } else if (e.code === 'KeyF') startVisit();
+  else if (e.code === 'KeyR') recover();
+  else if (e.code === 'KeyC') toggleView();
+  else if (e.code === 'KeyT') startTour();
+  else if (e.code === 'KeyP') openPhoto();
+});
+window.addEventListener('blur', () => {
+  controls.release();
+  if (!tour) pause();
+});
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) pause();
+});
+
+applySettings();
+refreshCover();
+// The menu is usable at once; the landscape follows when the page has settled.
+if (livelyCover()) wait(500).then(() => (window.requestIdleCallback ?? setTimeout)(() => attract()));

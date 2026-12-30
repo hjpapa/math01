@@ -73,7 +73,7 @@ const ROAD = /* glsl */ `
     diffuseColor.rgb = color*uTone;
     roadRough = mix(.93-.10*track,.97,dust);
     // Puddles collect in the wheel paths and along the kerb.
-    puddle = uWeather.x*(1.-uInside)*smoothstep(.56,.80,soft(p*.21)*.5+soft(p*.9)*.22+track*.17+smoothstep(1.4,.2,edge)*.22);
+    puddle = uWeather.x*(1.-localLight(vWorld).z)*smoothstep(.56,.80,soft(p*.21)*.5+soft(p*.9)*.22+track*.17+smoothstep(1.4,.2,edge)*.22);
     bumps = (1.-smoothstep(12.,55.,dist))*(1.-puddle);
   }
 `;
@@ -124,6 +124,7 @@ export class RoadMaterials {
       {
         id: 'roadpaint',
         porous: 0.3,
+        reflective: 0.9,
         fragment: (s) =>
           s.replace('float skyOpen', NOISE + '\nfloat skyOpen').replace(
             '#include <color_fragment>',
@@ -166,11 +167,11 @@ export class RoadMaterials {
     this.glow = shade(new MeshBasicMaterial({ ...both }), { id: 'glow', sheltered: true });
     this.panel = shade(
       new MeshStandardMaterial({ ...both, map: sheet, emissiveMap: sheet, emissive: 0xffffff, emissiveIntensity: 0.02, roughness: 0.42 }),
-      { id: 'panel', porous: 0 },
+      { id: 'panel', porous: 0, reflective: 5 },
     );
     this.stencil = shade(
       new MeshStandardMaterial({ ...both, map: sheet, alphaTest: 0.5, roughness: 0.72, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 }),
-      { id: 'stencil', porous: 0.3 },
+      { id: 'stencil', porous: 0.3, reflective: 0.9 },
     );
   }
 

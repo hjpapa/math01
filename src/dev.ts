@@ -13,7 +13,43 @@ const q = new URLSearchParams(location.search),
   num = (k: string, d: number) => Number(q.get(k) ?? d),
   asset = (p: string) => new URL(p, document.baseURI).href;
 
-(async () => {
+async function stage() {
+  const { WorldStage } = await import('./world/stage'),
+    { Drive } = await import('./game/drive'),
+    { DEFAULT_TRIP } = await import('./game/trip'),
+    trip = {
+      ...DEFAULT_TRIP,
+      course: (q.get('course') ?? 'lake') as CourseKey,
+      season: q.get('season') ?? 'summer',
+      time: q.get('time') ?? 'day',
+      weather: q.get('weather') ?? 'clear',
+      model: q.get('car') ?? 'coupe',
+      paint: num('paint', 0),
+    } as never as Parameters<InstanceType<typeof WorldStage>['configure']>[0];
+  document.body.innerHTML = '<div id="s" style="position:fixed;inset:0"></div><style>canvas{display:block;width:100%;height:100%}</style>';
+  const view = new WorldStage(document.getElementById('s')!);
+  let t = performance.now();
+  await view.configure(trip, (q.get('q') ?? 'medium') as Tier, num('at', 0), (s) => console.log('progress', s.toFixed(2), Math.round(performance.now() - t)));
+  const drive = new Drive(trip.model, 'normal');
+  drive.moveTo(num('at', 0));
+  drive.speed = num('speed', 0) / 3.6;
+  const keys = { up: q.has('up_'), down: q.has('down'), left: q.has('left'), right: q.has('right') };
+  for (let i = 0; i < num('t', 0) * 120; i++) drive.step(keys, 1 / 120);
+  const look = (num('look', 0) * Math.PI) / 180,
+    mode = (q.get('mode') ?? 'chase') as 'chase';
+  t = performance.now();
+  for (let i = 0; i < num('frames', 2); i++) {
+    view.renderer.info.reset();
+    drive.step(keys, 1 / 120);
+    view.draw(drive, i ? 0.033 : 0, { mode, look, intro: num('intro', 1), aside: q.has('aside') });
+  }
+  const { calls, triangles } = view.renderer.info.render;
+  console.log('frames', Math.round(performance.now() - t) + 'ms', 'calls', calls, 'triangles', triangles);
+  document.title = 'ready';
+  Object.assign(window, { view, drive });
+}
+
+(q.has('stage') ? stage : async () => {
   const course = (q.get('course') ?? 'lake') as CourseKey,
     moment = {
       season: q.get('season') ?? 'summer',

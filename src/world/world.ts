@@ -31,7 +31,7 @@ export class World {
   facade!: FacadeMaterial;
   materials!: RoadMaterials;
   private sheet = new SignSheet();
-  private features: TileIndex;
+  readonly features: TileIndex;
 
   constructor(
     private scene: Scene,

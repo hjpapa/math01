@@ -1,20 +1,12 @@
 import {
-  AdditiveBlending,
   BoxGeometry,
   BufferGeometry,
-  CanvasTexture,
   CatmullRomCurve3,
   CircleGeometry,
   CylinderGeometry,
-  DoubleSide,
   Float32BufferAttribute,
-  Group,
   MathUtils,
-  Mesh,
-  MeshBasicMaterial,
-  MeshStandardMaterial,
   PlaneGeometry,
-  SRGBColorSpace,
   SphereGeometry,
   TorusGeometry,
   TubeGeometry,
@@ -22,6 +14,11 @@ import {
 } from 'three';
 import { SIDES, TAU } from '../lib/consts.js';
 import { mergeGeometries } from '../lib/geometry.js';
+
+/**
+ * Procedural bodywork: smooth patches over measured cross-sections. Every part belongs to a
+ * named surface (paint, glass, chrome…); the caller decides what those look like.
+ */
 
 const { lerp, smoothstep } = MathUtils;
 
@@ -52,13 +49,19 @@ export function monotone(i) {
   };
 }
 
+/** Collects parts by surface name; `detail` scales how finely they are divided. */
 export class BodyKit {
   parts = new Map();
+  constructor(detail = 1) {
+    this.detail = detail;
+  }
   add(e, t) {
     (this.parts.has(e) || this.parts.set(e, []), this.parts.get(e).push(t));
   }
-  patch(e, t, n, r) {
-    const a = [],
+  patch(e, across, up, r) {
+    const t = Math.max(1, Math.round(across * (across > 3 ? this.detail : 1))),
+      n = Math.max(1, Math.round(up * (up > 3 ? this.detail : 1))),
+      a = [],
       o = [],
       s = [];
     for (let c = 0; c <= n; c++)
@@ -75,54 +78,23 @@ export class BodyKit {
       f.computeVertexNormals(),
       this.add(e, f));
   }
-  trim(e, t, n, r = 20) {
-    const a = Array.from(
+  trim(e, t, n, steps = 20) {
+    const r = Math.max(2, Math.round(steps * this.detail)),
+      a = Array.from(
       {
         length: r + 1,
       },
       (o, s) => n(s / r),
     );
-    this.add(e, new TubeGeometry(new CatmullRomCurve3(a), r, t, 5));
+    this.add(e, new TubeGeometry(new CatmullRomCurve3(a), r, t, this.detail < 1 ? 3 : 5));
   }
   box(e, t, n, r, a, o, s, f = 0) {
     this.add(e, new BoxGeometry(a, o, s).rotateZ(f).translate(t, n, r));
   }
-  build(e) {
-    this.parts.forEach((t, n) => {
-      const r = new Mesh(mergeGeometries(t), n);
-      ((r.castShadow = !n.transparent), e.add(r));
-    });
+  /** One merged geometry per surface. */
+  merge() {
+    return new Map(Array.from(this.parts, ([name, list]) => [name, mergeGeometries(list)]));
   }
-}
-
-export function plateMaterial() {
-  const i = document.createElement('canvas');
-  ((i.width = 512), (i.height = 114));
-  const e = i.getContext('2d');
-  ((e.fillStyle = '#dfe4e1'),
-    e.fillRect(0, 0, 512, 114),
-    (e.fillStyle = '#143777'),
-    e.fillRect(0, 0, 37, 114),
-    (e.fillStyle = '#fff'),
-    (e.font = 'bold 17px sans-serif'),
-    e.fillText('KOR', 0, 102),
-    (e.strokeStyle = '#252829'),
-    (e.lineWidth = 3),
-    e.strokeRect(5, 5, 502, 104),
-    (e.fillStyle = '#13181e'),
-    (e.font = 'bold 91px sans-serif'),
-    (e.textAlign = 'center'),
-    e.fillText('CHUNGJU', 272, 91, 403));
-  for (const n of [54, 486]) e.fillRect(n, 53, 7, 7);
-  const t = new CanvasTexture(i);
-  return (
-    (t.colorSpace = SRGBColorSpace),
-    (t.anisotropy = 4),
-    new MeshBasicMaterial({
-      map: t,
-      color: 14210258,
-    })
-  );
 }
 
 export const ROOFLINES = {
@@ -176,7 +148,8 @@ export const ROOFLINES = {
   ],
 };
 
-export function createPlayerCar(i = 'coupe', e = 16745993) {
+/** Body and wheel surfaces of one model, with the wheel positions. */
+export function carBody(i = 'coupe', detail = 1) {
   const t = i === 'coupe',
     n = i === 'hatch',
     r = i === 'suv',
@@ -191,33 +164,19 @@ export function createPlayerCar(i = 'coupe', e = 16745993) {
     p = n ? -0.172 : a ? 0.072 : r ? 0.055 : 0,
     v = (C) =>
       C + Math.sign(C) * (h * smoothstep(Math.abs(C), 0, 0.9) + p * smoothstep(Math.abs(C), 1.8, 2.2)),
-    g = new Group(),
-    d = new BodyKit(),
-    m = (C, W, U) =>
-      new MeshStandardMaterial({
-        color: C,
-        roughness: W,
-        metalness: U,
-        side: DoubleSide,
-      }),
-    w = (C) =>
-      new MeshBasicMaterial({
-        color: C,
-        side: DoubleSide,
-        toneMapped: false,
-      }),
-    P = m(e, 0.19, 0.49),
-    b = m(1054759, 0.085, 0.75),
-    x = m(1579297, 0.38, 0.4),
-    y = m(460554, 0.7, 0.05),
-    X = m(4210761, 0.28, 0.72),
-    k = m(12436691, 0.21, 0.82),
-    S = w(16126500),
-    T = w(16760176),
-    H = m(10159380, 0.18, 0.28),
-    z = w(16773842),
-    N = w(5724775),
-    j = plateMaterial(),
+    d = new BodyKit(detail),
+    P = 'paint',
+    b = 'glass',
+    x = 'trim',
+    y = 'black',
+    X = 'metal',
+    k = 'chrome',
+    S = 'tail',
+    T = 'core',
+    H = 'lens',
+    z = 'head',
+    N = 'reverse',
+    j = 'plate',
     O = monotone([
       [NOSE, 0.865, 0.586, 0.592],
       [-2.2, 0.924, 0.633, 0.666],
@@ -497,26 +456,8 @@ export function createPlayerCar(i = 'coupe', e = 16745993) {
       A = g1(TAIL, 1, R).x * (2 * C - 1);
     return O1(A, R);
   });
-  const Z1 = document.createElement('canvas');
-  Z1.width = Z1.height = 64;
-  const F = Z1.getContext('2d'),
-    M = F.createLinearGradient(0, 0, 0, 64);
-  (M.addColorStop(0, '#ff180000'),
-    M.addColorStop(0.38, '#ff18008a'),
-    M.addColorStop(0.5, '#ff1800ff'),
-    M.addColorStop(0.62, '#ff18008a'),
-    M.addColorStop(1, '#ff180000'),
-    (F.fillStyle = M),
-    F.fillRect(0, 0, 64, 64));
-  const J = new MeshBasicMaterial({
-      map: new CanvasTexture(Z1),
-      transparent: true,
-      opacity: 0.37,
-      toneMapped: false,
-      depthWrite: false,
-      blending: AdditiveBlending,
-    }),
-    $ = w(5638166);
+  const J = 'halo',
+    $ = 'third';
   if (t) {
     const C = (R) => smoothstep(Math.abs(R), 0.644, 0.891),
       W = (R) => 0.824 + 0.012 * R * R - 0.089 * C(R);
@@ -732,14 +673,14 @@ export function createPlayerCar(i = 'coupe', e = 16745993) {
         d.add(y, new CircleGeometry(0.078, 24).scale(1.058, 1, 1).translate(R, 0.227, TAIL + 0.077)));
     }
   }
-  if ((d.build(g), !t))
-    for (const C of g.children) {
-      const W = C.geometry,
-        U = W.getAttribute('position');
+  const body = d.merge();
+  if (!t)
+    for (const W of body.values()) {
+      const U = W.getAttribute('position');
       for (let R = 0; R < U.count; R++) U.setXYZ(R, U.getX(R) * s, U.getY(R) + f, v(U.getZ(R)));
       W.computeVertexNormals();
     }
-  const h1 = new BodyKit();
+  const h1 = new BodyKit(detail);
   function i1(C, W, U = 32) {
     for (let R = 1; R < W.length; R++) {
       const [A, G] = W[R - 1],
@@ -817,32 +758,7 @@ export function createPlayerCar(i = 'coupe', e = 16745993) {
         ));
     }
   }
-  const y1 = new Group();
-  h1.build(y1);
-  const B1 = [];
-  for (const C of SIDES)
-    for (const W of SIDES) {
-      const U = new Group();
-      U.position.set(C * 0.838 * s, u, v(W * AXLE));
-      const R = y1.clone();
-      (R.scale.set(C * s, u / 0.36, u / 0.36), U.add(R), g.add(U), B1.push(R));
-    }
-  return {
-    group: g,
-    setColor(C) {
-      P.color.setHex(C);
-    },
-    update(C, W, U, R) {
-      for (const A of B1) {
-        A.rotation.x -= (C * R) / u;
-        const G = A.parent;
-        G.position.z < 0 && (G.rotation.y = -W * 0.38);
-      }
-      (N.color.setHex(C < 0 ? 15792383 : 5724775),
-        (J.opacity = U ? 0.98 : 0.37),
-        S.color.setHex(U ? 16724787 : 16126500),
-        T.color.setHex(U ? 16773092 : 16757348),
-        $.color.setHex(U ? 16728371 : 5638166));
-    },
-  };
+  const wheels = [];
+  for (const C of SIDES) for (const W of SIDES) wheels.push({ x: C * 0.838 * s, y: u, z: v(W * AXLE), side: C, scale: u / 0.36 });
+  return { body, wheel: h1.merge(), wheels, radius: u };
 }

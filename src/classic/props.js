@@ -24,7 +24,7 @@ import {
   UniformsUtils,
   Vector3,
 } from 'three';
-import { roadFrame } from '../game/route.js';
+import { roadFrame } from '../game/route';
 import { SIDES, UP } from '../lib/consts.js';
 import { mergeGeometries, signTexture4 } from '../lib/geometry.js';
 
