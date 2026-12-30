@@ -842,7 +842,9 @@ export class Highway {
       asphalt.vertex(place(a, wa), [0, 1, 0], data, wa, a);
       asphalt.vertex(place(b, wb), [0, 1, 0], data, wb, b);
       asphalt.vertex(place(b, -wb), [0, 1, 0], data, -wb, b);
-      asphalt.i.push(o, o + 1, o + 2, o, o + 2, o + 3);
+      // Mirrored on the right, or the surface would face down and stay black.
+      if (side > 0) asphalt.i.push(o, o + 2, o + 1, o, o + 3, o + 2);
+      else asphalt.i.push(o, o + 1, o + 2, o, o + 2, o + 3);
       for (const e of SIDES) {
         const u = place(a, e * wa),
           v = place(b, e * wb);
