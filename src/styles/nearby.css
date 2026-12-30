@@ -102,6 +102,8 @@
   line-height: 1.6;
   color: #ffe1a5;
   word-break: keep-all;
+  white-space: pre-line;
+  text-wrap: balance;
 }
 .district-links {
   display: flex;
@@ -163,11 +165,15 @@
   }
 }
 @media (max-width: 580px) and (orientation: portrait) {
+  #panel.district {
+    max-height: calc(100dvh - 20px);
+    padding-block: 10px;
+  }
   .district-view {
     display: block;
   }
   #district-plan {
-    max-height: 31dvh;
+    max-height: clamp(142px, 100dvh - 594px, 30dvh);
     object-fit: contain;
     background: #17262d;
   }
@@ -180,13 +186,23 @@
   .district-items button {
     min-height: 40px;
   }
+  #district-detail {
+    margin-top: 6px;
+    font-size: 13px;
+    line-height: 1.45;
+  }
   .district-links {
+    margin-block: 6px;
     font-size: clamp(11px, 3.27vw, 14px);
   }
 }
 @media (orientation: landscape) and (max-height: 475px) {
   #panel.district {
-    padding: 10px 17px;
+    max-height: calc(100dvh - 10px);
+    padding: 5px 17px 7px;
+  }
+  #panel.district .panel-head {
+    margin-bottom: 4px;
   }
   #district-guide:not([hidden]) {
     display: grid;
@@ -210,6 +226,12 @@
     min-height: 34px;
     padding: 4px 6px;
   }
+  #district-here {
+    margin-bottom: 2px;
+  }
+  #district-here small {
+    margin-top: 1px;
+  }
   .district-links {
     grid-area: 2 / 1;
     margin: 6px 0 0;
@@ -222,11 +244,13 @@
     grid-column: 1 / -1;
   }
   #district-detail {
-    margin-top: 8px;
+    margin-top: 4px;
     font-size: 13px;
+    line-height: 1.4;
   }
-  .district-note {
-    margin-top: 5px;
+  .district-note, .district-note:last-of-type {
+    margin-top: 3px;
     font-size: 11px;
+    line-height: 1.3;
   }
 }

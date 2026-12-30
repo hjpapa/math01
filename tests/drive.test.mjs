@@ -49,7 +49,7 @@ test('free-drive links retain a metre within the loop, without overriding tours 
 
 test('the nearby map lists recorded shop levels separately from inferred ones', () => {
   const entries = [['A', 'cafe', 2, 1], ['B', 'food', 1], ['C', 'store', 1, 1], ['D', 'food', 2, 1]];
-  assert.equal(directory({ address: '원앙길', tenants: entries }), '원앙길 · 1층 C · 2층 A, D · 층 미상 B');
+  assert.equal(directory({ address: '원앙길', tenants: entries }), '원앙길\n1층 C · 2층 A, D · 층 미상 B');
   assert.equal(directory({ address: '상가', tenants: [entries[1]] }), '상가 · B');
   assert.equal(bearing({ lat: 37, lon: 127 }, { lat: 37, lon: 126 }), 270);
 });
@@ -204,7 +204,7 @@ test('each world keeps its measured centreline, surveyed sites, level plots and 
         const centre = wonang.find((h) => h.frontage.address === '중앙탑면 원앙길 15');
         assert.equal(centre.label, '이수타워');
         assert.equal(wonang.find((h) => h.frontage.address === '중앙탑면 원앙5길 36').label, '중앙탑빌딩');
-        assert.equal(directory(centre.frontage, centre.label), '중앙탑면 원앙길 15 (이수타워) · 1층 이마트24, 마라야, 클린세탁소, 우주라이크 · 2층 국대부대찌개, 하오라이, 신두꺼비식당 · 5층 수');
+        assert.equal(directory(centre.frontage, centre.label), '중앙탑면 원앙길 15 (이수타워)\n1층 이마트24, 마라야, 클린세탁소, 우주라이크 · 2층 국대부대찌개, 하오라이, 신두꺼비식당 · 5층 수');
         assert.ok(ground.passes(centre.x, centre.z)[0].side < 0);
         assert.ok(ground.parking.bays.every((b) => ground.passes(b.x, b.z)[0].side > 0));
         for (const { frontage, ring } of new Set([...wonang, ...pack.houses.filter((h) => h.adjusted)])) {

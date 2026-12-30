@@ -33,7 +33,7 @@ export function directory({ address, tenants }: Frontage, building = '') {
   const levels = [...floors.keys()].filter(Boolean).sort((a, b) => a - b);
   if (floors.has(0)) levels.push(0);
   const labels = levels.map((key) => (key ? key + '층 ' : '층 미상 ') + floors.get(key)!.join(', '));
-  return [location, ...labels].join(' · ');
+  return location + '\n' + labels.join(' · ');
 }
 
 /** Draw only when stopped. North is up. A separate arrow shows the actual orientation of the vehicle. */
@@ -206,7 +206,9 @@ export function openNearby(route: MapRoute, drive: Drive, streets?: SideStreets)
     const { naver, google } = placeLinks(+at.lat.toFixed(6), +at.lon.toFixed(6));
     $('district-detail').hidden = !active;
     const towards = active && active.distance > 1 ? '차에서 ' + compass(bearing(here, at)) + ' · ' : '';
-    setText('district-detail', towards + (active?.extra ?? ''));
+    // Keep each floor with its first shop when the directory wraps on a phone.
+    const details = (active?.extra ?? '').replace(/(\d+층|층 미상) /g, '$1\u00a0');
+    setText('district-detail', towards + details);
     $('district-naver').setAttribute('href', naver);
     $('district-google').setAttribute('href', google);
     $('district-street').setAttribute('href', here.pano);
