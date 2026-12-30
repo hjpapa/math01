@@ -125,6 +125,16 @@ export class Mixer {
     }
   }
 
+  /** Browsers keep a page silent until somebody touches it. */
+  get blocked() {
+    return this.playing && this.level + this.band > 0 && this.graph?.ctx.state === 'suspended';
+  }
+
+  /** Must be called from a tap or key press: lets the sound out that was held back. */
+  wake() {
+    if (this.graph && this.graph.ctx.state !== 'running') this.graph.ctx.resume().catch(() => {});
+  }
+
   start() {
     this.prepare();
     this.playing = true;

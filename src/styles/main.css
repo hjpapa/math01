@@ -2572,3 +2572,20 @@ nav {
 .instructions {
   word-break: keep-all;
 }
+
+/* The invitation to touch the screen for sound gets its own line where space is short. */
+#tour-note #sound-note {
+  color: #fff;
+}
+@media (max-width: 900px) {
+  #tour-note {
+    width: max-content;
+    max-width: 94vw;
+    text-align: center;
+    line-height: 1.6;
+    border-radius: 18px;
+  }
+  #tour-note #sound-note:not([hidden]) {
+    display: block;
+  }
+}

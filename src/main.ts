@@ -543,6 +543,7 @@ function tick(now: number) {
   stage.draw(drive, dt, view);
   if (isWorld(stage)) peaks?.update(stage.camera, !!visit || (tour && !!view.shot && view.shot.fov < 47 && view.shot.eye.y > roadFrame(drive.distance).position.y + 20));
   mixer.update(drive, trip, still);
+  if (tour) $('sound-note').hidden = !mixer.blocked;
   updateHud(drive, visit || tour ? undefined : place, stamps.found, dt);
 }
 
@@ -780,6 +781,7 @@ window.addEventListener('resize', () => {
   if (mode === 'paused' && stage && drive && !busy) stage.draw(drive, 0, { mode: viewMode, look: 0, intro: 1 });
 });
 window.addEventListener('orientationchange', controls.release);
+for (const type of ['pointerdown', 'pointerup', 'keydown'] as const) window.addEventListener(type, () => mixer.wake(), { capture: true });
 
 window.addEventListener('keydown', (e) => {
   if (panel.open || $<HTMLDialogElement>('keepsake').open || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -819,7 +821,7 @@ applySettings();
 refreshCover();
 // For tests only; not part of the published build.
 if (import.meta.env.MODE === 'development') Object.defineProperty(window, 'game', { value: { get drive() { return drive; }, get mode() { return mode; }, mixer } });
-if (touch) $('tour-note').innerHTML = '<b>자동 투어</b> 핸들 버튼을 다시 누르면 직접 운전합니다';
+if (touch) $('tour-help').textContent = '핸들 버튼을 다시 누르면 직접 운전합니다';
 // ?tour=1 turns the page into a display that shows Chungju by itself.
 if (new URLSearchParams(location.search).get('tour') === '1') wait(300).then(startDrive).then(startTour);
 // Otherwise the menu is usable at once and the landscape follows when the page has settled.
