@@ -1,0 +1,24 @@
+import { COURSES, COURSE_NAMES, type CourseKey } from '../game/route';
+import { loadPack } from '../world/pack';
+import { saveBlob } from './photo';
+
+const round = (list: ArrayLike<number>) => Array.from(list, (v) => Math.round(v * 10) / 10);
+
+/** Offer the adapted map database of a course as plain JSON, as the ODbL asks. */
+export async function downloadMapData(course: CourseKey) {
+  const pack = await loadPack(new URL(`world/${course}/base.bin`, document.baseURI).href),
+    data = {
+      name: COURSE_NAMES[course][2],
+      licence: 'ODbL-1.0 (map features © OpenStreetMap contributors, Overture Maps Foundation)',
+      note: '좌표는 미터 단위입니다. 동쪽 = origin[0] + x, 북쪽 = origin[1] - z (EPSG:5186), 높이는 해발 미터입니다.',
+      origin: COURSES[course].origin,
+      route: round(pack.path),
+      facilities: pack.route,
+      buildings: pack.houses.map((h) => ({ kind: h.kind, height: h.height, name: h.label || undefined, ring: round(h.ring) })),
+      roads: pack.lanes.map((l) => ({ kind: l.kind, width: l.width, bridge: l.bridge || undefined, tunnel: l.tunnel || undefined, name: l.name || undefined, line: round(l.points) })),
+      areas: pack.patches.map((p) => ({ kind: p.kind, ring: round(p.ring) })),
+      water: pack.water.map((w) => ({ level: w.level, rings: w.rings.map(round) })),
+      places: pack.places,
+    };
+  saveBlob(new Blob([JSON.stringify(data)], { type: 'application/json' }), `chungju-${course}-map.json`);
+}

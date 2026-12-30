@@ -87,7 +87,8 @@ export function guessTier(): Tier {
   return 'medium';
 }
 
-const software = () => {
+/** No graphics card: everything is drawn by the processor. */
+export const software = () => {
   const gl = document.createElement('canvas').getContext('webgl2'),
     info = gl?.getExtension('WEBGL_debug_renderer_info'),
     name = gl && info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : '';
@@ -117,6 +118,8 @@ export class WorldStage {
   private swayYaw = 0;
   private adapt = 1;
   private inside = 0;
+  /** Height at which mist gathers. */
+  private bank = 0;
   private lastShot = '';
   private seen = false;
   private matrix = new Matrix4();
@@ -182,6 +185,7 @@ export class WorldStage {
       this.resize();
       if (build) {
         await new Promise((done) => setTimeout(done));
+        this.fleet!.warm();
         progress(0.82);
         this.settle(roadFrame(at).position);
         progress(0.95);
@@ -202,6 +206,7 @@ export class WorldStage {
 
   /** Forget the previous frame: the camera has jumped. */
   cut() {
+    this.bank = 0;
     this.post?.cut();
     this.cascades?.refresh();
     this.seen = false;
@@ -290,6 +295,12 @@ export class WorldStage {
     if (free) focus.y = Math.min(eye.y, world.ground.height(focus.x, focus.z) + 2);
     this.inside = free ? 0 : profile.tunnel;
     shared.uInside.value = damp(shared.uInside.value, this.inside, 6, dt || 1);
+
+    // Morning mist lies on the nearest water; fog follows the road.
+    const surface = world.ground.waterLevel(eye.x, eye.z),
+      bank = trip.weather === 'clear' ? (surface > -1e3 ? surface : this.bank) : focus.y - 5;
+    this.bank = dt && this.bank ? damp(this.bank, bank, 0.5, dt) : bank || focus.y - 24;
+    shared.uHaze.value.z = this.bank;
 
     // Lamps, headlights and what wet roads mirror of them.
     const { time, weather } = trip,

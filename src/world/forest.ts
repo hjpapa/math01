@@ -310,8 +310,13 @@ export class Forest {
         vec4 face = mix(c0,c1,w);
         vec2 dx = dFdx(vCell)*vec2(${(192 * small).toFixed(1)},${(256 * small * rows).toFixed(1)}), dy = dFdy(vCell)*vec2(${(192 * small).toFixed(1)},${(256 * small * rows).toFixed(1)});
         float level = max(0.,.5*log2(max(dot(dx,dx),dot(dy,dy))));
-        // Distant foliage loses coverage in the mip chain; win it back.
-        float solid = face.a*(1.+level*.42);
+        // Distant foliage loses coverage in the mip chain; win it back. Bare crowns stay see-through.
+        ${
+          season === 'winter'
+            ? `vec2 grain = floor(vCell*vec2(${(192 * small).toFixed(1)},${(256 * small * rows).toFixed(1)})/exp2(floor(level+.5)));
+        float solid = step(${SPECIES_NAMES.map((n, i) => (SPECIES[n].evergreen ? `abs(vCell.y*${rows.toFixed(1)}-${(i + 0.5).toFixed(1)})<.5` : '')).filter(Boolean).join('||') || 'false'} ? .40 : mix(.34,1.02,fract(sin(dot(grain,vec2(12.9898,78.233)))*43758.5453)),face.a);`
+            : 'float solid = face.a*(1.+level*.42);'
+        }
       `;
     this.far = shade(new MeshLambertMaterial({ map: color, side: DoubleSide }), {
       id: 'portrait' + small,
@@ -322,7 +327,7 @@ export class Forest {
         s
           .replace('#include <common>', '#include <common>\n' + billboard)
           .replace('#include <begin_vertex>', place)
-          .replace('#include <shadowmap_vertex>', 'worldPosition.xyz += uSun*aTree.w*aLook.z*frame.x*.52;\n#include <shadowmap_vertex>'),
+          .replace('#include <shadowmap_vertex>', '#ifdef USE_SHADOWMAP\nworldPosition.xyz += uSun*aTree.w*aLook.z*frame.x*.52;\n#endif\n#include <shadowmap_vertex>'),
       fragment: (s) =>
         s
           .replace('float skyOpen', `varying vec2 vCell;\nvarying vec4 vFrame;\nvarying vec4 vTint;\nvarying vec2 vTurn;\nuniform sampler2D uBump;\nuniform float uLuma[${rows}];\n${RECOLOR}\nfloat skyOpen`)

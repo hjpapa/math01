@@ -28,6 +28,7 @@ async function stage() {
     } as never as Parameters<InstanceType<typeof WorldStage>['configure']>[0];
   document.body.innerHTML = '<div id="s" style="position:fixed;inset:0"></div><style>canvas{display:block;width:100%;height:100%}</style>';
   const view = new WorldStage(document.getElementById('s')!);
+  if (q.has('full')) Object.assign(view, { slow: false });
   let t = performance.now();
   await view.configure(trip, (q.get('q') ?? 'medium') as Tier, num('at', 0), (s) => console.log('progress', s.toFixed(2), Math.round(performance.now() - t)));
   if (q.has('hero')) (view as never as { fleet: { setCar(k: string, c: number): void } }).fleet.setCar(q.get('hero')!, Number(q.get('tone') ?? 0xdedfe0));
@@ -62,10 +63,62 @@ async function stage() {
     shot = { eye: shot.eye, target: new Vector3(zx, zy, 0.9999).unproject(c), fov: shot.fov / f };
   }
   if (shot) view.settle(shot.eye);
-  if (q.has('scale')) Object.assign((view as never as { size: object }).size, { scale: num('scale', 1) });
+  if (q.has('scale') && !q.has('full')) Object.assign((view as never as { size: object }).size, { scale: num('scale', 1) });
   view.resize();
   const look = (num('look', 0) * Math.PI) / 180,
     mode = (q.get('mode') ?? 'chase') as 'chase';
+  if (q.has('bench')) {
+    // Time spent on the processor per frame while driving, without drawing.
+    const v = view as never as { fleet: { traffic(...a: unknown[]): void; flush(): void }; local: { update(...a: unknown[]): void } },
+      w = view.world!,
+      parts: Record<string, () => void> = {},
+      stat: Record<string, number[]> = {};
+    let eye = new Vector3(),
+      ahead = new Vector3();
+    parts.step = () => {
+      for (let k = 0; k < 2; k++) drive.step(keys, 1 / 120);
+    };
+    parts.traffic = () => {
+      v.fleet.traffic(drive, 1 / 60, false, false);
+      v.fleet.flush();
+    };
+    parts.local = () => v.local.update(eye, ahead);
+    parts.life = () => w.life.update(eye, drive.distance, performance.now() / 1000, true);
+    parts.parked = () => w.parked.update(eye);
+    parts.marks = () => {
+      w.landmarks.update(eye);
+      w.grid.update(eye);
+    };
+    parts.highway = () => void w.highway.update(eye.x, eye.z, 5);
+    parts.terrain = () => void w.terrain.update(eye.x, eye.z, 5);
+    parts.grass = () => void w.grass.update(eye, 2);
+    parts.town = () => void w.town.update(eye, 3);
+    parts.forest = () => void w.forest.update(eye, 5);
+    drive.auto = true;
+    const total: number[] = [];
+    for (let i = 0; i < num('bench', 1500); i++) {
+      const f = roadFrame(drive.distance);
+      eye = f.position.setY(f.position.y + 2.4);
+      ahead = f.forward;
+      let sum = 0;
+      for (const k in parts) {
+        const a = performance.now();
+        parts[k]();
+        const d = performance.now() - a;
+        (stat[k] ??= []).push(d);
+        sum += d;
+      }
+      total.push(sum);
+    }
+    stat.total = total;
+    for (const k in stat) {
+      const l = stat[k].slice().sort((a, b) => a - b);
+      console.log(k.padEnd(8), 'mean', (l.reduce((a, b) => a + b, 0) / l.length).toFixed(2), 'p95', l[Math.floor(l.length * 0.95)].toFixed(2), 'p99', l[Math.floor(l.length * 0.99)].toFixed(2), 'max', l[l.length - 1].toFixed(1));
+    }
+    console.log('travelled', Math.round(drive.distance - num('at', 0)));
+    document.title = 'ready';
+    return;
+  }
   t = performance.now();
   for (let i = 0; i < num('frames', 2); i++) {
     view.renderer.info.reset();

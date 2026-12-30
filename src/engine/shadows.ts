@@ -66,6 +66,8 @@ export class Cascades {
         });
         light.shadow.camera.updateProjectionMatrix();
       }
+      // The mirror image of the shore needs the sun as well.
+      light.layers.enableAll();
       this.list.push({ ...plan, light, since: 1e9 });
       scene.add(light, light.target);
       if (count === 0) break;

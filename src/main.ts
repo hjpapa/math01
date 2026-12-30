@@ -20,7 +20,7 @@ import { Stamps, createGuide } from './ui/guide';
 import { updateHud } from './ui/hud';
 import { createPhoto } from './ui/photo';
 import { createPicker } from './ui/picker';
-import { WorldStage, guessTier, type View, type ViewMode } from './world/stage';
+import { WorldStage, guessTier, software, type View, type ViewMode } from './world/stage';
 
 type Mode = 'menu' | 'driving' | 'paused' | 'photo';
 type Page = 'options' | 'paused' | 'departure-options' | 'garage' | 'guide';
@@ -299,13 +299,15 @@ async function applyTrip(next: Trip, move: boolean) {
 
 // ---------------------------------------------------------------- opening screen
 
-const livelyCover = () => !touch && !calm && !(navigator as { connection?: { saveData?: boolean } }).connection?.saveData;
+const able = !touch && !calm && !(navigator as { connection?: { saveData?: boolean } }).connection?.saveData && !software(),
+  livelyCover = () => able && !trip.classic;
 
 let liveFrom = 9000;
 
 /** Let the landscape play behind the menu, filmed like a travel programme. */
 async function attract() {
   cancelAnimationFrame(frame);
+  $('cover').classList.toggle('live', livelyCover() && $('cover').classList.contains('live'));
   if (mode !== 'menu' || busy || !livelyCover()) return;
   const wish = trip;
   try {
@@ -378,6 +380,7 @@ async function startDrive() {
 
 function goHome() {
   mode = 'menu';
+  document.body.classList.remove('driving');
   endTour();
   panel.close();
   for (const id of ['hud', 'view', 'pause-game', 'tour-toggle', 'photo-open']) $(id).hidden = true;
@@ -394,6 +397,7 @@ function resume() {
   if (!stage || !drive) return;
   panel.close();
   mode = 'driving';
+  document.body.classList.add('driving');
   $('hud').hidden = $('view').hidden = $('pause-game').hidden = false;
   $('tour-toggle').hidden = $('photo-open').hidden = !!trip.classic;
   last = spare = 0;
@@ -653,6 +657,7 @@ $('open-guide').onclick = $('paused-guide').onclick = () => busy || openPanel('g
 $('settings').onclick = $('pause-options').onclick = () => busy || openPanel('options');
 $('certificate').onclick = () => createCertificate(stamps);
 $('share-link').onclick = copyLink;
+$('map-data').onclick = async () => (await import('./ui/map-data')).downloadMapData(trip.course).catch(() => toast('지도 데이터를 받지 못했습니다. 잠시 뒤 다시 시도해 주세요.'));
 $('apply').onclick = $('exit').onclick = closePanel;
 $('resume').onclick = resume;
 $('pause-game').onclick = pause;

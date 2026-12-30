@@ -195,6 +195,11 @@ export class Fleet {
     this.finish.setLight(night, exposure);
   }
 
+  /** Build every kind of vehicle now rather than when the first one drives by. */
+  warm() {
+    for (const kind of ['taxi', 'porter', 'sedan', 'hatch', 'suv', 'bus', 'truck', 'van'] as const) this.batch(kind);
+  }
+
   get size() {
     return this.hero!.model;
   }
