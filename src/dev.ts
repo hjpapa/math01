@@ -37,6 +37,24 @@ async function stage() {
   drive.speed = num('speed', 0) / 3.6;
   const keys = { up: q.has('up_'), down: q.has('down'), left: q.has('left'), right: q.has('right') };
   for (let i = 0; i < num('t', 0) * 120; i++) drive.step(keys, 1 / 120);
+  if (q.has('pass')) {
+    // Follow until there is a car to overtake, pull out, and stop the clock pass= seconds later.
+    const k = { up: true, down: false, left: false, right: false },
+      nearest = (d: number) => drive.traffic.vehicles.filter((v) => v.direction === d && v.gap > 0).sort((a, b) => a.gap - b.gap)[0];
+    let since = -1;
+    for (let i = 0; i < 120 * 90 && since < num('pass', 2); i++) {
+      const v = nearest(1),
+        o = nearest(-1),
+        wish = since < 0 && v && v.gap < 60 ? Math.min(19, v.speed + (v.gap - 20) * 0.4) : since < 0 ? 19 : 27;
+      k.up = drive.speed < wish;
+      k.down = drive.speed > wish + 1;
+      if (since < 0 && v && v.gap < 23 && Math.abs(v.speed - drive.speed) < 1.5 && !v.yields && mapRoute!.open[mapRoute!.index(drive.distance)] > 700 && (!o || o.gap > num('clear', 200))) since = 0;
+      k.left = since >= 0 && since < 0.4;
+      drive.step(k, 1 / 120);
+      if (since >= 0) since += 1 / 120;
+    }
+    console.log('passing at', Math.round(drive.distance), 'offset', drive.offset.toFixed(2), JSON.stringify(drive.traffic.flow!.advice), drive.traffic.vehicles.filter((v) => Math.abs(v.gap) < 90).map((v) => `${v.kind}${v.direction} ${v.gap.toFixed(0)} ${v.offset.toFixed(1)} sig${v.signal}`).join(' | '));
+  }
   const { placeById } = await import('./game/places'),
     { orbitShot } = await import('./game/director'),
     place = placeById(q.get('place') ?? '');

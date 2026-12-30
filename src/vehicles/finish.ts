@@ -232,7 +232,7 @@ export function vehicleMaterial() {
               else if (part==6.) lampGlow = vec3(1.,.06,.03)*vLight.y*3.4;
               else if (part==3.) lampGlow = vec3(1.,.97,.92)*(1.1+vLight.x*9.);
               else if (part==5.) lampGlow = vec3(1.)*vLight.w*2.6;
-              else if (part==4.) lampGlow = vec3(1.,.36,.03)*step(.5,abs(vLight.z))*step(0.,vLight.z*vBoard.y)*blink*4.;
+              else if (part==4.) lampGlow = vec3(1.,.36,.03)*step(.5,abs(vLight.z))*(abs(vLight.z)>1.5?1.:step(0.,vLight.z*vBoard.y))*blink*4.;
             }`,
           )
           .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vLook.x;')

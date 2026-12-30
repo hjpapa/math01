@@ -122,13 +122,14 @@ function refreshCover() {
 function applySettings() {
   drive?.traffic.setDensity(parseDensity(trafficInput.value));
   for (const b of densityButtons) b.setAttribute('aria-pressed', String(b.dataset.density === trafficInput.value));
-  const silent = muted || volumeInput.valueAsNumber === 0;
-  mixer.volume(silent ? 0 : volumeInput.valueAsNumber / 100);
-  mixer.music(musicInput.checked);
+  const silent = muted || (volumeInput.valueAsNumber === 0 && musicInput.valueAsNumber === 0);
+  mixer.volume(muted ? 0 : volumeInput.valueAsNumber / 100);
+  mixer.music(muted ? 0 : musicInput.valueAsNumber / 100);
   $('level').textContent = volumeInput.value + '%';
+  $('music-level').textContent = musicInput.valueAsNumber ? musicInput.value + '%' : '끔';
   setIcon('sound', silent ? 'quiet' : 'speaker', silent ? '소리 켜기' : '음소거');
   remember('chungju.settings', {
-    v: 2, muted, volume: volumeInput.valueAsNumber, quality: qualityInput.value, traffic: trafficInput.value, music: musicInput.checked, voice: voiceInput.checked,
+    v: 2, muted, volume: volumeInput.valueAsNumber, quality: qualityInput.value, traffic: trafficInput.value, music: musicInput.valueAsNumber, voice: voiceInput.checked,
   });
 }
 
@@ -145,11 +146,12 @@ function setIcon(id: string, icon: string, label: string) {
   if (Number.isFinite(s.volume)) volumeInput.valueAsNumber = s.volume as number;
   if (s.v === 2 && ['auto', 'ultra', 'high', 'medium', 'low'].includes(s.quality as string)) qualityInput.value = s.quality as string;
   trafficInput.value = parseDensity(s.traffic);
-  musicInput.checked = s.music !== false;
+  // Earlier versions only knew music on or off.
+  musicInput.value = String(Number.isFinite(s.music) ? s.music : s.music === false ? 0 : 60);
   voiceInput.checked = s.voice === true;
   muted = s.muted === true;
 }
-volumeInput.oninput = () => {
+volumeInput.oninput = musicInput.oninput = () => {
   muted = false;
   applySettings();
 };
@@ -158,12 +160,13 @@ for (const b of densityButtons)
     trafficInput.value = parseDensity(b.dataset.density);
     applySettings();
   };
-trafficInput.onchange = musicInput.onchange = voiceInput.onchange = applySettings;
+trafficInput.onchange = voiceInput.onchange = applySettings;
 qualityInput.onchange = applySettings;
 $('sound').onclick = () => {
   muted = !muted;
-  if (volumeInput.valueAsNumber === 0) {
+  if (volumeInput.valueAsNumber === 0 && musicInput.valueAsNumber === 0) {
     volumeInput.value = '55';
+    musicInput.value = '60';
     muted = false;
   }
   applySettings();
@@ -461,6 +464,8 @@ function speak(place: Place) {
   say.lang = 'ko-KR';
   say.rate = 0.98;
   say.voice = speechSynthesis.getVoices().find((v) => v.lang.startsWith('ko')) ?? null;
+  say.onstart = () => mixer.speech(true);
+  say.onend = say.onerror = () => mixer.speech(false);
   speechSynthesis.cancel();
   speechSynthesis.speak(say);
 }
@@ -513,6 +518,8 @@ function tick(now: number) {
   meet(place, dt);
 
   const view: View = { mode: viewMode, look: controls.lookAngle(), intro };
+  /** Quiet music while a sight fills the screen. */
+  let still = !!visit;
   if (isWorld(stage)) {
     const { ground } = stage.world!;
     if (visit) view.shot = orbitShot(ground, visit.place, visit.place.orbit, visit.t);
@@ -520,8 +527,10 @@ function tick(now: number) {
       // Linger over each sight once, otherwise follow the car.
       if (place && !toured.has(place.id) && shownFor > 1.2) {
         const t = (shownFor - 1.2) / 10;
-        if (t < 1) view.shot = orbitShot(ground, place, place.orbit, t);
-        else {
+        if (t < 1) {
+          view.shot = orbitShot(ground, place, place.orbit, t);
+          still = true;
+        } else {
           toured.add(place.id);
           director.reset();
           between = 0;
@@ -533,8 +542,8 @@ function tick(now: number) {
   }
   stage.draw(drive, dt, view);
   if (isWorld(stage)) peaks?.update(stage.camera, !!visit || (tour && !!view.shot && view.shot.fov < 47 && view.shot.eye.y > roadFrame(drive.distance).position.y + 20));
-  mixer.update(drive, trip);
-  updateHud(drive, visit || tour ? undefined : place, stamps.found);
+  mixer.update(drive, trip, still);
+  updateHud(drive, visit || tour ? undefined : place, stamps.found, dt);
 }
 
 function recover() {
@@ -793,6 +802,10 @@ window.addEventListener('keydown', (e) => {
   else if (e.code === 'KeyC') toggleView();
   else if (e.code === 'KeyT') startTour();
   else if (e.code === 'KeyP') openPhoto();
+  else if (e.code === 'KeyH' && !visit) {
+    mixer.horn(0.9);
+    if (drive) drive.traffic.flow?.urge(drive);
+  }
 });
 window.addEventListener('blur', () => {
   controls.release();
@@ -804,6 +817,8 @@ document.addEventListener('visibilitychange', () => {
 
 applySettings();
 refreshCover();
+// For tests only; not part of the published build.
+if (import.meta.env.MODE === 'development') Object.defineProperty(window, 'game', { value: { get drive() { return drive; }, get mode() { return mode; }, mixer } });
 if (touch) $('tour-note').innerHTML = '<b>자동 투어</b> 핸들 버튼을 다시 누르면 직접 운전합니다';
 // ?tour=1 turns the page into a display that shows Chungju by itself.
 if (new URLSearchParams(location.search).get('tour') === '1') wait(300).then(startDrive).then(startTour);

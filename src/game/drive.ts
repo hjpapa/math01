@@ -1,5 +1,5 @@
 import { MathUtils } from 'three';
-import { courseKey, innerLane, mapRoute, nearestLane, road, routeLength, wrap } from './route';
+import { courseKey, innerLane, mapRoute, road, routeLength, wrap } from './route';
 import { Traffic, type Density } from './traffic';
 
 const { clamp, damp } = MathUtils;
@@ -67,6 +67,8 @@ export class Drive {
   roll = 0;
   push = 0;
   lean = 0;
+  /** 1 at the moment of a bump, then fading. */
+  jolt = 0;
   /** The car follows the road by itself. */
   auto = false;
   private pitchRate = 0;
@@ -95,14 +97,14 @@ export class Drive {
     this.offset = mapRoute ? innerLane(mapRoute.at(this.distance)) : LANE_CENTER;
     this.rpm = IDLE;
     this.braking = false;
-    this.impactRecovery = this.reverseWait = this.shifting = 0;
+    this.impactRecovery = this.reverseWait = this.shifting = this.jolt = 0;
   }
 
   /** What the automatic pilot would press. */
   private pilot(): Input {
     const limit = mapRoute ? mapRoute.at(this.distance).speed / 3.6 : 19,
       bend = mapRoute ? mapRoute.cornerSpeed[mapRoute.index(this.distance + this.speed * 0.8)] * 0.8 : 30,
-      wish = Math.min(limit, bend, this.traffic.limitSpeed(this.distance, this.offset));
+      wish = Math.min(limit, bend, this.traffic.flow?.limitSpeed(this) ?? Infinity);
     return { up: this.speed < wish - 0.25, down: this.speed > wish + 1.6 && this.speed > 0.5, left: false, right: false };
   }
 
@@ -136,36 +138,41 @@ export class Drive {
       this.speed = Math.sign(before) * Math.max(0, pace - (drag + slope) * dt);
     }
 
-    const here = mapRoute?.at(this.distance);
+    // Bends are taken no faster than the tyres hold. Cars ahead are the driver's own business.
+    const here = mapRoute?.at(this.distance),
+      { flow } = this.traffic;
     if (mapRoute) {
-      const limit = Math.min(mapRoute.cornerSpeed[mapRoute.index(this.distance)], this.traffic.limitSpeed(this.distance, this.offset));
+      const limit = Math.min(mapRoute.cornerSpeed[mapRoute.index(this.distance)], this.auto ? flow!.limitSpeed(this) : flow!.reflex(this));
       if (this.speed > limit) {
-        this.speed = Math.max(limit, pace - 10.5 * dt);
+        this.speed = Math.max(limit, pace - 11 * dt);
         this.braking = this.speed < pace - 0.025;
       }
-      if (this.speed < 0) this.speed = Math.max(this.speed, -this.traffic.reverseSpeed(this.offset));
+      if (this.speed < 0) this.speed = Math.max(this.speed, -flow!.reverseSpeed(this));
     }
 
-    const wish = input.steer ?? Number(input.right) - Number(input.left),
+    const hands = input.steer ?? Number(input.right) - Number(input.left),
+      guide = here && flow!.guide(this, here, hands),
+      wish = guide?.dodge ?? hands,
       bend = road.curvature[Math.floor(wrap(this.distance))],
       heading = Math.sign(this.speed);
     this.impactRecovery = Math.max(0, this.impactRecovery - dt);
     this.steer = damp(this.steer, this.impactRecovery ? 0 : wish, 7.5, dt);
-    const lane = here ? nearestLane(here, this.offset) : this.offset < 0 ? -LANE_CENTER : LANE_CENTER,
-      settle = wish ? 0 : clamp((lane - this.offset) * 0.8, -1, 1),
+    const lane = guide?.lane ?? (this.offset < 0 ? -LANE_CENTER : LANE_CENTER),
+      haste = guide?.haste ?? 1,
+      settle = wish ? 0 : clamp((lane - this.offset) * 0.8 * haste, -haste, haste),
       drift = clamp(bend * pace * pace * 0.052, -0.85, 0.85),
       aim = this.steer * turn * (5.4 / (13 + pace)) + (heading * (settle - drift)) / (5 + pace),
       yaw = clamp(aim, -0.24, 0.24) * Math.min(pace / 5, 1);
     if (!this.impactRecovery) this.yaw = damp(this.yaw, yaw, 8, dt);
-    this.signal = Math.abs(wish) > 0.5 && here && here.lanes > 1 && pace > 6 ? Math.sign(wish) : 0;
+    this.signal = pace < 6 || !here ? 0 : guide!.signal || (here.lanes > 1 && Math.abs(wish) > 0.5 ? Math.sign(wish) : 0);
 
     const move = this.speed * dt;
     this.odometer += Math.abs(move);
     this.distance += (move * Math.cos(this.yaw)) / (1 - this.offset * bend);
     this.offset += move * Math.sin(this.yaw);
-    if (mapRoute) {
-      const p = mapRoute.at(this.distance),
-        kept = clamp(this.offset, p.median + 1.13, p.half - 1.14);
+    if (guide) {
+      // Kerb or rail on the right; on the left the end of the open stretch eases the car back.
+      const kept = Math.min(guide.right, Math.max(this.offset, Math.min(guide.left, this.offset + 5 * dt)));
       if (kept !== this.offset) {
         this.offset = kept;
         this.yaw *= Math.exp(-dt * 20);
@@ -178,7 +185,14 @@ export class Drive {
       this.steer = 0;
       this.impactRecovery = 0.24;
     }
-    this.offset = this.traffic.advance(this.distance, this.offset, courseKey, dt, this.speed === 0);
+    this.jolt = damp(this.jolt, 0, 4.5, dt);
+    if (flow) {
+      const hit = this.traffic.onRoad(this, courseKey, dt);
+      if (hit > 0.8) {
+        this.jolt = Math.max(this.jolt, Math.min(1, hit / 9));
+        this.pitchRate -= Math.min(1, hit / 9) * 0.55;
+      }
+    } else this.offset = this.traffic.advance(this.distance, this.offset, courseKey, dt, this.speed === 0);
 
     // The body follows the forces on springs: it squats, dives and leans, then settles.
     this.push = damp(this.push, clamp((this.speed - before) / dt, -12, 9), 14, dt);

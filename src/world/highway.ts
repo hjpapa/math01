@@ -299,12 +299,10 @@ export class Highway {
 
   private markings(paint: Soup, a: Frame, b: Frame, p: Profile, q: Profile, sides: readonly number[]) {
     const s = a.distance,
-      { route } = this,
-      bend = Math.abs(route.curvature[route.index(s)]);
+      { route } = this;
     if (sides.length === 2 && p.median < 0.13 && !elevated(p)) {
       // Single centre line: broken where overtaking is allowed.
-      const straight = bend < 0.0018 && p.style !== 'school' && Math.floor(s / 160) % 3 === 1;
-      if (!straight || s % 12 < 6) this.stripe(paint, a, b, 0, 0, 0.15, YELLOW);
+      if (!route.passing[route.index(s)] || s % 12 < 6) this.stripe(paint, a, b, 0, 0, 0.15, YELLOW);
     } else
       for (const side of sides) {
         const wide = p.median > 0.52;

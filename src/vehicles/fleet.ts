@@ -24,8 +24,11 @@ const UP = new Vector3(0, 1, 0);
 export interface Lights {
   on: boolean;
   brake: boolean;
+  /** −1 left, 1 right, 2 both. */
   turn: number;
   reverse: boolean;
+  /** Extra brightness of flashed headlights. */
+  flash?: number;
 }
 
 /** All vehicles of one kind, drawn together. */
@@ -70,7 +73,7 @@ class Batch {
     if (i >= this.mesh.instanceMatrix.count) return;
     this.mesh.setMatrixAt(i, matrix);
     this.tone.setXYZ(i, color.r, color.g, color.b);
-    this.light.setXYZW(i, +lights.on, +lights.brake, lights.turn, +lights.reverse);
+    this.light.setXYZW(i, +lights.on + (lights.flash ?? 0), +lights.brake, lights.turn, +lights.reverse);
     this.board.setXYZW(i, plate, sign, art, 0);
     this.motion.setXY(i, roll, steer);
     this.body.setXYZ(i, pitch, lean, heave);
@@ -257,14 +260,14 @@ export class Fleet {
       b.put(
         this.matrix,
         tone,
-        { on: lit, brake: v.braking, turn: 0, reverse: false },
+        { on: lit, brake: v.braking, turn: v.signal, reverse: false, flash: v.flash && (v.flash * 3.2) % 1 > 0.42 ? 2.8 : 0 },
         heavy ? (kind === 'taxi' ? 5 : kind === 'bus' ? 4 : 6) : Math.floor(v.phase * 1.7) % 4,
         kind === 'taxi' ? Board.taxiSign : Board.busSign,
         kind === 'truck' ? Board.truckArt : Board.busArt,
         roll,
-        0,
+        -Math.max(-0.4, Math.min(0.4, v.yaw * 1.6)),
         v.braking && v.speed > 1 ? -0.013 : 0,
-        0,
+        -v.drift * 0.009,
         (noise2(v.distance * 0.3, v.phase) - 0.5) * 0.014,
       );
       this.decals.put(this.matrix, b.model.width, b.model.length, night);

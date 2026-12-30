@@ -426,8 +426,9 @@ export class WorldStage {
       else if (camera.view?.enabled) camera.clearViewOffset();
     }
     if (view.mode === 'hood' && camera.view?.enabled) camera.clearViewOffset();
-    camera.rotateX((noise2(t * 11, 1.5) - 0.5) * shake);
-    camera.rotateZ((noise2(t * 9, 7.5) - 0.5) * shake * 0.7);
+    const bump = drive.jolt ** 1.5 * 0.03;
+    camera.rotateX((noise2(t * 11, 1.5) - 0.5) * shake + (noise2(t * 27, 3.5) - 0.5) * bump);
+    camera.rotateZ((noise2(t * 9, 7.5) - 0.5) * shake * 0.7 + (noise2(t * 24, 9.5) - 0.5) * bump);
     camera.rotateOnWorldAxis(UP, this.look);
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();

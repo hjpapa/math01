@@ -210,10 +210,31 @@ for (let i = 0; i <= 56; i++) {
   }
 }
 
-let turn = 0;
+let turn = 0,
+  advised = 'none',
+  advisedFor = 0;
+const ADVICE = { none: '', clear: '추월 가능', oncoming: '마주 오는 차', closed: '추월 금지 구간' };
+
+/** Whether the way is clear to overtake, or how far the next oncoming car is. */
+function drawAdvice(drive: Drive, dt: number) {
+  const { flow } = drive.traffic,
+    { state, metres, urgent } = flow?.advice ?? { state: 'none' as const, metres: 0, urgent: false },
+    box = $('advice');
+  advisedFor += dt;
+  // Hold each message long enough to be read; warnings come at once.
+  if (state !== advised && (advisedFor > 0.7 || state === 'oncoming')) {
+    advised = state;
+    advisedFor = 0;
+    box.hidden = state === 'none';
+    if (state !== 'none') box.className = state;
+  }
+  if (advised === 'none') return;
+  box.classList.toggle('urgent', advised === 'oncoming' && urgent);
+  setText('advice-text', ADVICE[advised as keyof typeof ADVICE] + (advised === 'oncoming' && metres ? ` ${Math.max(10, Math.round(metres / 10) * 10)}m` : ''));
+}
 
 /** Refresh the instruments; the map only every other frame. */
-export function updateHud(drive: Drive, place: Place | undefined, found: Set<string>, still = false) {
+export function updateHud(drive: Drive, place: Place | undefined, found: Set<string>, dt = 0.016, still = false) {
   setText('speed', String(Math.round(Math.abs(drive.speed) * 3.6)));
   setText('gear', drive.gear < 0 ? 'R' : drive.gear ? String(drive.gear) : 'N');
   setText('section', stops[stopIndex(drive.distance)].name);
@@ -225,6 +246,7 @@ export function updateHud(drive: Drive, place: Place | undefined, found: Set<str
     setText('limit', String(p.speed));
     $('limit').classList.toggle('over', drive.speed * 3.6 > p.speed + 10);
   }
+  drawAdvice(drive, dt);
   setText('distance', (drive.odometer / 1e3).toFixed(2));
   $('revs').style.strokeDasharray = `${(260 * drive.rpm) / 7e3} 360`;
   $('hint').style.opacity = drive.odometer > 90 ? '0' : '1';

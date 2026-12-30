@@ -137,6 +137,12 @@ export class MapRoute {
   /** The separate oncoming carriageway of slip roads. */
   readonly counter = new Map<number, { point: Vector3; forward: Vector3 }>();
   readonly cornerSpeed: Float32Array;
+  /** The same for those who drive the other way. */
+  readonly cornerBack: Float32Array;
+  /** Metres ahead over which only paint parts the two directions, so that a car can pull out. */
+  readonly open: Uint16Array;
+  /** 1 where the centre line is broken because the road ahead can be seen. */
+  readonly passing: Uint8Array;
 
   constructor(
     readonly key: CourseKey,
@@ -179,10 +185,60 @@ export class MapRoute {
     this.cornerSpeed = Float32Array.from(this.curvature, (c) =>
       Math.min(50, Math.sqrt(7 / Math.max(1e-4, Math.abs(c)))),
     );
+    this.cornerBack = this.cornerSpeed.slice();
     for (let i = 2 * n - 1; i >= 0; i--) {
-      const k = i % n;
+      const k = i % n,
+        b = n - 1 - k;
       this.cornerSpeed[k] = Math.min(this.cornerSpeed[k], Math.sqrt(this.cornerSpeed[(k + 1) % n] ** 2 + 12));
+      this.cornerBack[b] = Math.min(this.cornerBack[b], Math.sqrt(this.cornerBack[(b + n - 1) % n] ** 2 + 12));
     }
+    this.open = new Uint16Array(n);
+    for (let i = 2 * n - 1; i >= 0; i--) {
+      const k = i % n,
+        p = this.profiles[k];
+      this.open[k] = p.lanes === 1 && p.style !== 'ramp' && !this.counter.has(k) ? Math.min(2000, this.open[(k + 1) % n] + 1) : 0;
+    }
+    this.passing = this.sightLines();
+  }
+
+  /** Stretches where a driver sees far enough ahead to overtake. */
+  private sightLines() {
+    const { length: n, points, profiles } = this,
+      SEEN = 170,
+      clear = new Uint8Array(n);
+    for (let s = 0; s < n; s++) {
+      const p = profiles[s];
+      if (this.open[s] < SEEN || p.span || p.median > 0.13 || p.style === 'school') continue;
+      const a = points[s],
+        b = points[(s + SEEN) % n],
+        x = b.x - a.x,
+        z = b.z - a.z,
+        l = Math.hypot(x, z) || 1;
+      let seen = 1;
+      for (let d = 10; d < SEEN && seen; d += 10) {
+        const m = points[(s + d) % n],
+          aside = Math.abs((m.x - a.x) * z - (m.z - a.z) * x) / l,
+          crest = m.y - a.y - ((b.y - a.y) * d) / SEEN;
+        if (aside > 7.5 || crest > 1.15) seen = 0;
+      }
+      clear[s] = seen;
+    }
+    // Close short interruptions and drop stretches too short to be of use.
+    const tidy = (value: number, least: number) => {
+      const first = clear.findIndex((v, i) => v !== clear[(i + n - 1) % n]);
+      if (first < 0) return;
+      for (let i = 0; i < n; ) {
+        const s = (first + i) % n,
+          v = clear[s];
+        let run = 1;
+        while (run < n && clear[(s + run) % n] === v) run++;
+        if (v === value && run < least) for (let k = 0; k < run; k++) clear[(s + k) % n] = 1 - v;
+        i += run;
+      }
+    };
+    tidy(0, 24);
+    tidy(1, 96);
+    return clear;
   }
 
   index(distance: number) {

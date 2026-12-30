@@ -1,4 +1,5 @@
-import { innerLane, outerLane, type CourseKey, type MapRoute } from './route';
+import { Flow, type Me } from './flow';
+import type { CourseKey, MapRoute } from './route';
 
 export type Density = 'off' | 'light' | 'normal';
 export type TrafficKind = 'taxi' | 'bus' | 'sedan' | 'hatch' | 'suv' | 'van' | 'truck' | 'porter';
@@ -20,14 +21,33 @@ export interface Vehicle {
   /** 1 travels with the player, −1 against. */
   direction: 1 | -1;
   phase: number;
-  /** Metres ahead of the player (negative behind). */
+  /** Metres ahead of the player (negative behind), now and one step ago. */
   gap: number;
+  was: number;
   distance: number;
   speed: number;
   offset: number;
   braking: boolean;
   passingLane: number | null;
   yaw: number;
+  /** Length and width in metres. */
+  long: number;
+  wide: number;
+  /** Lane counted from the centre of the road, and share of the speed limit it likes to drive. */
+  lane: number;
+  pace: number;
+  /** Sideways speed in m/s, to the right of its own heading. */
+  drift: number;
+  /** Indicator: −1 left, 1 right. */
+  signal: number;
+  /** Seconds left of flashing headlights, of making room, and until the next decision. */
+  flash: number;
+  yields: number;
+  rest: number;
+  /** Seconds it bears someone pressing from behind. */
+  patience: number;
+  /** Driving round a standing car. */
+  around: boolean;
 }
 
 /** 1 beside the player, fading to 0 forty metres away. */
@@ -40,6 +60,8 @@ export class Traffic {
   vehicles: Vehicle[] = [];
   /** How close the nearest vehicle is, for its rushing sound. */
   passing = 0;
+  /** Everybody's behaviour on the surveyed roads; the theme loops have their own below. */
+  readonly flow?: Flow;
   private clock = 0;
   private course?: CourseKey;
   private last = 0;
@@ -47,8 +69,10 @@ export class Traffic {
   constructor(
     private length: number,
     public density: Density,
-    private map?: MapRoute,
-  ) {}
+    map?: MapRoute,
+  ) {
+    if (map) this.flow = new Flow(map, this.vehicles);
+  }
 
   reset() {
     this.course = undefined;
@@ -66,8 +90,8 @@ export class Traffic {
   private populate(distance: number, course: CourseKey) {
     this.reset();
     this.course = course;
-    const { length, map } = this,
-      count = Math.round((this.density === 'normal' ? 36 : 18) * (map ? length / 6000 : 1)),
+    const { length } = this,
+      count = this.density === 'normal' ? 36 : 18,
       room = length / count,
       seed = SEED[course] + Math.floor((((distance % length) + length) % length) / 425);
     for (let i = 0; i < count; i++)
@@ -83,93 +107,33 @@ export class Traffic {
             : kind === 'porter' ? PORTER[n % 3]
             : COLORS[(n * 3 + SEED[course]) % COLORS.length];
         this.vehicles.push({
-          kind, color, direction, phase, gap,
+          kind, color, direction, phase, gap, was: gap,
           distance: distance + gap,
-          speed: map ? map.at(distance + gap).speed / 3.6 : 0,
+          speed: 0,
           offset: direction * LOOP_LANE,
           braking: false, passingLane: null, yaw: 0,
+          long: 4.6, wide: 1.86, lane: 0, pace: 1, drift: 0, signal: 0, flash: 0, yields: 0, rest: 0, patience: 0, around: false,
         });
       }
   }
 
-  /** Fastest speed that keeps a safe gap to whoever is in front. */
-  limitSpeed(distance: number, offset: number) {
-    const { map } = this;
-    if (!map) return Infinity;
-    let limit = Infinity;
-    for (const v of this.vehicles) {
-      if (v.direction < 0 || v.gap < 0 || v.gap > 180) continue;
-      const here = map.at(distance + v.gap),
-        soon = map.at(distance + v.gap + 52),
-        roomy = outerLane(here) - innerLane(here) > CLEARANCE && outerLane(soon) - innerLane(soon) > CLEARANCE;
-      if (roomy && Math.abs(offset - v.offset) > CLEARANCE) continue;
-      const space = v.gap - (v.kind === 'bus' || v.kind === 'truck' ? 13 : 10);
-      limit = Math.min(limit, Math.max(0, v.speed + Math.min(0.63 * space, Math.sqrt(Math.max(0, space) * 12))));
+  /** Traffic on the surveyed roads. Returns the force of a bump against the player in m/s. */
+  onRoad(me: Me, course: CourseKey, dt: number) {
+    const { flow } = this;
+    if (!flow) return 0;
+    if (this.course !== course || Math.abs(me.distance - this.last) > 30) {
+      flow.populate(me.distance, this.density, course);
+      this.course = course;
     }
-    return limit;
-  }
-
-  reverseSpeed(offset: number) {
-    let limit = 10;
+    const hit = dt > 0 ? flow.step(me, dt, this.density) : 0;
+    this.last = me.distance;
+    this.passing = 0;
     for (const v of this.vehicles)
-      if (v.direction > 0 && v.gap < 0 && v.gap >= -48 && Math.abs(offset - v.offset) <= CLEARANCE)
-        limit = Math.min(limit, Math.max(0, (-v.gap - 11) * 0.5));
-    return limit;
+      if (Math.abs(v.gap) < 40) this.passing = Math.max(this.passing, 52 / (52 + v.gap ** 2 + (v.offset - me.offset) ** 2));
+    return hit;
   }
 
-  /** Move everyone along the surveyed route; returns the player's offset, nudged clear of neighbours. */
-  private onRoad(map: MapRoute, distance: number, offset: number, dt: number, parked: boolean) {
-    const { length, vehicles } = this,
-      count = vehicles.length,
-      own = map.at(distance),
-      left = own.median + 1.13;
-    for (let i = 0; i < count; i++) {
-      const v = vehicles[i],
-        d = v.direction,
-        p = map.at(v.distance),
-        ahead = vehicles[(i + 2 * d + count) % count],
-        space = (((d * (ahead.distance - v.distance)) % length) + length) % length,
-        bend = map.index(v.distance + d * 13),
-        corner = Math.sqrt(4.5 / Math.max(1e-4, Math.abs(map.curvature[bend]))),
-        wish = Math.min(corner, (p.speed / 3.6) * (1.07 + 0.09 * Math.sin(v.phase + 0.066 * this.clock)));
-      let speed = Math.min(wish, Math.max(0, (space - 12) * 0.65));
-      const raw = v.distance - distance,
-        gap = raw - length * Math.round(raw / length),
-        near = nearFade(gap),
-        outer = outerLane(p),
-        inner = innerLane(p);
-      let lane = outer;
-      if (d > 0 && Math.abs(gap) < 70) {
-        const roomy = outer - inner > CLEARANCE && outerLane(own) - innerLane(own) > CLEARANCE;
-        if (gap < 0 && (!roomy || Math.abs(outer - offset) < CLEARANCE)) {
-          if (roomy && offset - inner > CLEARANCE) lane = outer + (inner - outer) * near;
-          else speed = Math.min(speed, Math.max(0, (-gap - 12) * 0.77));
-        }
-        if (roomy && Math.abs(gap) < 35) {
-          v.passingLane ??= gap < 0 && offset - inner > CLEARANCE ? 1 : 0;
-          lane = v.passingLane ? outer + (inner - outer) * near : outer;
-          if (!parked && Math.abs(gap) < 12)
-            offset = v.passingLane
-              ? Math.max(offset, Math.min(own.half - 1.14, lane + CLEARANCE))
-              : Math.min(offset, Math.max(left, lane - CLEARANCE));
-        } else v.passingLane = null;
-      }
-      const before = v.speed;
-      v.speed = Math.max(before - dt * 6, Math.min(speed, before + dt * 2.1));
-      let step = Math.min(v.speed * dt, Math.max(0, space - 11));
-      if (d > 0 && gap < 0 && Math.abs(lane - offset) < CLEARANCE) step = Math.min(step, Math.max(0, -gap - 10));
-      v.distance += d * step;
-      v.braking = v.speed < before - dt * 1.5 || v.speed < 0.35;
-      v.gap = gap + d * step;
-      const slide = lane - v.offset * d;
-      v.yaw = step ? Math.atan(Math.max(-0.14, Math.min(0.14, slide / step))) : 0;
-      v.offset = d * lane;
-      if (Math.abs(v.gap) < 40) this.passing = Math.max(this.passing, 52 / (52 + v.gap ** 2 + (v.offset - offset) ** 2));
-    }
-    return offset;
-  }
-
-  /** Advance by dt; returns where the player ends up between the lanes. */
+  /** Theme loops: advance by dt; returns where the player ends up between the lanes. */
   advance(distance: number, offset: number, course: CourseKey, dt: number, parked = false) {
     if (this.density === 'off') return offset;
     const jumped = this.course !== course || Math.abs(distance - this.last) > 30;
@@ -178,8 +142,6 @@ export class Traffic {
     this.last = distance;
     this.clock += dt;
     this.passing = 0;
-    if (this.map) return this.onRoad(this.map, distance, offset, dt, parked);
-
     const cruise = course === 'west' ? 13.4 : 17.2,
       { length } = this;
     for (const v of this.vehicles) {

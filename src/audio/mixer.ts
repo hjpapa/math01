@@ -1,9 +1,11 @@
 import { CARS, type Drive } from '../game/drive';
+import type { Noise } from '../game/flow';
 import { inTunnel } from '../game/route';
 import type { Trip } from '../game/trip';
-import { Gayageum } from './gayageum';
+import { Score } from './score';
 
-const noise = () => Math.random() * 2 - 1;
+const noise = () => Math.random() * 2 - 1,
+  ramp = (v: number, lo: number, hi: number) => Math.max(0, Math.min(1, (v - lo) / (hi - lo)));
 
 /** Two seconds of a four-cylinder engine firing 160 times, played faster with the revs. */
 function engineLoop(ctx: AudioContext) {
@@ -55,11 +57,13 @@ function wildlife(ctx: AudioContext, night: boolean) {
   return buffer;
 }
 
-function createGraph(ctx: AudioContext) {
+export function createGraph(ctx: AudioContext) {
   const master = new GainNode(ctx, { gain: 0 }),
     bus = new GainNode(ctx),
-    squeeze = new DynamicsCompressorNode(ctx, { threshold: -12, knee: 6, ratio: 5 });
-  bus.connect(squeeze).connect(master).connect(ctx.destination);
+    squeeze = new DynamicsCompressorNode(ctx, { threshold: -12, knee: 6, ratio: 5 }),
+    // Keeps the sum of music and road below the ceiling.
+    ceiling = new DynamicsCompressorNode(ctx, { threshold: -4, knee: 3, ratio: 16, attack: 0.002, release: 0.12 });
+  bus.connect(squeeze).connect(master).connect(ceiling).connect(ctx.destination);
   const engine = new AudioBufferSourceNode(ctx, { buffer: engineLoop(ctx), loop: true, playbackRate: 0.34 }),
     exhaust = new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 470, Q: -3 }),
     motor = new GainNode(ctx, { gain: 0.2 });
@@ -92,8 +96,8 @@ function createGraph(ctx: AudioContext) {
   bus.connect(send).connect(delay).connect(dull).connect(squeeze);
   dull.connect(new GainNode(ctx, { gain: 0.46 })).connect(delay);
   return {
-    ctx, master, engine, exhaust, motor, send, nature,
-    music: new Gayageum(ctx, squeeze),
+    ctx, bus, master, engine, exhaust, motor, send, nature, hiss,
+    music: new Score(ctx, ceiling),
     road: band(210, 0.5), wind: band(250, 0.55), tyre: band(1050, 1.2), rain: band(2900, 0.4), passing: band(390, 0.65), bump: band(95, 0.8),
   };
 }
@@ -102,7 +106,9 @@ export class Mixer {
   private graph?: ReturnType<typeof createGraph>;
   private playing = false;
   private level = 0.5;
-  private musicOn = false;
+  private band = 0.6;
+  private hush = 1;
+  private passed = 0;
   private gear = 0;
   private joint = 0;
 
@@ -112,6 +118,8 @@ export class Mixer {
     try {
       this.graph ??= createGraph(new AudioContext());
       if (this.graph.ctx.state !== 'running') this.graph.ctx.resume().catch(() => {});
+      // The instruments are tuned while the landscape loads.
+      if (this.band) this.graph.music.load();
     } catch {
       this.playing = false;
     }
@@ -121,7 +129,7 @@ export class Mixer {
     this.prepare();
     this.playing = true;
     this.volume(this.level);
-    this.music(this.musicOn);
+    this.music(this.band);
   }
 
   volume(level: number) {
@@ -131,9 +139,16 @@ export class Mixer {
     master.gain.setTargetAtTime(this.playing ? this.level : 0, ctx.currentTime, 0.025);
   }
 
-  music(on: boolean) {
-    this.musicOn = on;
-    this.graph?.music.set(on && this.playing ? 0.5 : 0);
+  /** Loudness of the music, 0 … 1. */
+  music(level: number) {
+    this.band = Math.max(0, Math.min(1, level));
+    this.graph?.music.set(this.playing ? this.band ** 1.5 * 1.25 * this.hush : 0);
+  }
+
+  /** Step back while a voice tells about a sight. */
+  speech(on: boolean) {
+    this.hush = on ? 0.38 : 1;
+    this.music(this.band);
   }
 
   pause() {
@@ -142,9 +157,13 @@ export class Mixer {
     this.graph?.music.set(0);
   }
 
-  update(drive: Drive, trip: Trip) {
-    const { graph } = this;
+  /** `still` asks for quiet music while a sight is being shown. */
+  update(drive: Drive, trip: Trip, still = false) {
+    const { graph } = this,
+      { flow } = drive.traffic,
+      heard = flow?.noises.splice(0) ?? [];
     if (!graph || !this.playing) return;
+    for (const n of heard) this.react(n);
     const now = graph.ctx.currentTime,
       set = (p: AudioParam, value: number, soft: number) => p.setTargetAtTime(value, now, soft),
       speed = Math.abs(drive.speed),
@@ -178,6 +197,58 @@ export class Mixer {
     this.joint = joint;
     if (drive.gear !== this.gear && drive.gear > 1) this.thump(0.07);
     this.gear = drive.gear;
+
+    // The band follows the drive.
+    const kmh = speed * 3.6,
+      energy = 0.08 + 0.42 * ramp(kmh, 4, 45) + 0.28 * ramp(kmh, 45, 85) + 0.2 * ramp(kmh, 85, 130) + 0.05 * pull + 0.14 * (flow?.thrill ?? 0);
+    graph.music.feel({ energy: still ? Math.min(energy, 0.3) : energy * (trip.weather === 'clear' ? 1 : 0.92), tunnel, night, course: trip.course });
+    if (flow && flow.passed !== this.passed) {
+      if (flow.passed > this.passed) graph.music.passed();
+      this.passed = flow.passed;
+    }
+  }
+
+  private react({ kind, loud, speed, heavy, time }: Noise) {
+    if (kind === 'horn') this.horn(loud, heavy, speed, time);
+    else if (kind === 'bump') {
+      this.thump(0.5 + loud);
+      this.crunch(420, 0.16, 0.5 * loud + 0.12);
+      this.crunch(2300, 0.09, 0.3 * loud);
+    } else this.crunch(1900, 0.26, 0.4 * loud);
+  }
+
+  /** Burst of noise around a pitch: plastic and metal touching. */
+  private crunch(frequency: number, long: number, loud: number) {
+    const { ctx, bus, hiss } = this.graph!,
+      now = ctx.currentTime,
+      s = new AudioBufferSourceNode(ctx, { buffer: hiss }),
+      f = new BiquadFilterNode(ctx, { type: 'bandpass', frequency, Q: 0.8 }),
+      g = new GainNode(ctx, { gain: loud });
+    g.gain.setTargetAtTime(0, now + 0.01, long / 3);
+    s.connect(f).connect(g).connect(bus);
+    s.start(now, Math.random() * 2, long * 2);
+  }
+
+  /** A car horn; an approaching one swells and drops in pitch as it goes by. */
+  horn(loud: number, heavy = false, speed = 0, time = 0) {
+    const { graph } = this;
+    if (!graph || !this.playing) return;
+    const { ctx, bus } = graph,
+      now = ctx.currentTime,
+      long = time ? Math.min(1.5, Math.max(0.5, time * 0.5)) : 0.34,
+      out = new GainNode(ctx, { gain: 0 }),
+      tone = new BiquadFilterNode(ctx, { type: 'bandpass', frequency: heavy ? 720 : 1250, Q: 0.55 });
+    tone.connect(out).connect(bus);
+    for (const f of heavy ? [277, 349] : [415, 523]) {
+      const o = new OscillatorNode(ctx, { type: 'sawtooth', frequency: f * (1 + speed / 340) });
+      if (time) o.frequency.setTargetAtTime(f * (1 - speed / 340), now + time, 0.12);
+      o.connect(tone);
+      o.start(now);
+      o.stop(now + long + 0.3);
+    }
+    out.gain.setTargetAtTime(0.25 * loud * (time ? 0.6 : 1), now, 0.012);
+    if (time) out.gain.setTargetAtTime(0.29 * loud, now + 0.1, long * 0.5);
+    out.gain.setTargetAtTime(0, now + long, 0.05);
   }
 
   private thump(loud: number) {
@@ -199,7 +270,7 @@ export class Mixer {
       g.gain.setValueAtTime(0, at);
       g.gain.linearRampToValueAtTime(0.13, at + 0.012);
       g.gain.exponentialRampToValueAtTime(0.0004, at + 0.9);
-      o.connect(g).connect(graph.master);
+      o.connect(g).connect(graph.bus);
       o.start(at);
       o.stop(at + 1);
     });
