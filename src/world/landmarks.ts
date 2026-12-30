@@ -35,6 +35,14 @@ const RAINBOW: [number, number][] = [
   [-818, -228], [-761, -96], [-683, 95], [-552, 410], [-505, 520], [-413, 739], [-386, 797], [-363, 857], [-302, 1002], [-272, 1081],
 ];
 
+/** Parks where the grass is kept short. */
+const LAWNS: Record<string, [number, number, number][]> = {
+  river: [[-874, -124, 95], [-900, -260, 130], [-1150, -780, 150]],
+  spa: [[243, 354, 62], [250, 470, 60]],
+  lake: [[1715, -2375, 110], [2790, -1960, 70]],
+  west: [[930, -1100, 130], [-560, -80, 110]],
+};
+
 interface Piece {
   group: Group;
   x: number;
@@ -59,6 +67,7 @@ export class Landmarks {
     private sheet: SignSheet,
   ) {
     this.group.name = 'landmarks';
+    ground.lawns.push(...(LAWNS[route.pack.key] ?? []));
     const { key, route: data } = route.pack;
     for (const [x, , z, angle, w, d, h, kind, name] of data.buildings) this.named(kind, name, new Site(x, ground.height(x, z), z, angle), w, d, h);
     if (key === 'lake') {

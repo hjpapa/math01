@@ -127,6 +127,8 @@ export class WorldStage {
   private vector = new Vector3();
   /** Set while a course is being prepared. */
   busy = false;
+  /** Another scene has used the shared light; it has to be put back. */
+  stale = false;
 
   constructor(private container: HTMLElement) {
     this.renderer = new WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
@@ -150,14 +152,14 @@ export class WorldStage {
 
   /** Whether changing to this trip needs the landscape to be built again. */
   needsBuild(trip: Trip, tier: Tier) {
-    return !this.world || !this.trip || this.trip.classic || trip.course !== this.trip.course || trip.season !== this.trip.season || tier !== this.quality.tier;
+    return !this.world || !this.trip || !!trip.classic || trip.course !== this.trip.course || trip.season !== this.trip.season || tier !== this.quality.tier;
   }
 
   async configure(trip: Trip, tier: Tier, at: number, progress: (share: number) => void = () => {}) {
     this.busy = true;
     try {
       const build = this.needsBuild(trip, tier),
-        relight = build || trip.time !== this.trip?.time || trip.weather !== this.trip?.weather;
+        relight = build || this.stale || trip.time !== this.trip?.time || trip.weather !== this.trip?.weather;
       if (build) {
         const pack = await this.pack(trip.course, (s) => progress(s * 0.45));
         progress(0.46);
@@ -218,7 +220,7 @@ export class WorldStage {
       night = time === 'night',
       dim = weather !== 'clear';
     this.cascades!.set(sky.light.color, sky.light.intensity);
-    shared.uWeather.value.set(weather === 'rain' ? 1 : 0, weather === 'snow' ? 1 : 0, weather === 'rain' ? 1.5 : 1, this.quality.treeMesh);
+    shared.uWeather.value.set(weather === 'rain' ? 1 : 0, weather === 'snow' ? 1 : 0, weather === 'rain' ? 1.5 : 1, this.world!.forest.radius || this.quality.treeMesh);
     this.world!.light(sky);
     this.falling.set(weather === 'rain' || weather === 'snow' ? weather : undefined);
     this.local!.set(night || time === 'sunset' || (dim && time !== 'day'));
@@ -227,6 +229,7 @@ export class WorldStage {
     shared.uTunnel.value.set(1.12, 1, 0.8).multiplyScalar(3 / (sky.exposure * (night ? 0.55 : 2.4)));
     this.fleet!.setLight(night, sky.exposure);
     this.adapt = 1;
+    this.stale = false;
   }
 
   resize() {
@@ -470,7 +473,7 @@ export class WorldStage {
 
   /** Put the shared light back after another scene has used it. */
   restore() {
-    if (this.world && this.trip) this.sky.set(this.trip, ALBEDO[this.trip.season]).then(() => this.relight());
+    if (this.stale && !this.busy && this.world && this.trip) this.sky.set(this.trip, ALBEDO[this.trip.season]).then(() => this.relight());
   }
 
   /** The graphics card cannot keep up even at the lowest resolution. */

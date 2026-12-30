@@ -161,6 +161,15 @@ export class Ground {
     return sum / 10;
   }
 
+  /** Rough height anywhere up to the horizon, for lines of sight. */
+  skyline(x: number, z: number) {
+    if (this.contains(x, z)) return this.survey(x, z);
+    const { far } = this.pack,
+      c = clamp(Math.round((x - far.x) / far.step), 0, far.cols - 1),
+      r = clamp(Math.round((z - far.z) / far.step), 0, far.rows - 1);
+    return far.data[r * far.cols + c];
+  }
+
   /** Signed metres to open water, positive on land, clamped to ±60. */
   shore(x: number, z: number) {
     const { data, rows, cols, step } = this.pack.shore,
@@ -224,6 +233,9 @@ export class Ground {
 
   /** Spots kept free of trees and grass: x, z, radius. */
   readonly clearings: [number, number, number][] = [];
+  /** Lawns that somebody mows: x, z, radius. */
+  readonly lawns: [number, number, number][] = [];
+  mown = (x: number, z: number) => this.lawns.some(([a, b, r]) => (x - a) ** 2 + (z - b) ** 2 < r * r);
 
   private scratch: Beside[] = [];
 

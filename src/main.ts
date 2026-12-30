@@ -18,6 +18,7 @@ import { $, nextFrame, recall, remember, wait } from './ui/dom';
 import { createGarage } from './ui/garage';
 import { Stamps, createGuide } from './ui/guide';
 import { updateHud } from './ui/hud';
+import { Peaks } from './ui/peaks';
 import { createPhoto } from './ui/photo';
 import { createPicker } from './ui/picker';
 import { WorldStage, guessTier, software, type View, type ViewMode } from './world/stage';
@@ -60,6 +61,7 @@ let { trip, place: destination } = firstTrip(),
   stage: WorldStage | ClassicStage | undefined,
   drive: Drive | undefined,
   director: Director | undefined,
+  peaks: Peaks | undefined,
   /** Loading, or changing from one screen to the next. */
   busy = false,
   muted = false,
@@ -182,10 +184,12 @@ document.addEventListener('fullscreenchange', () => {
 
 // ---------------------------------------------------------------- preparing the landscape
 
-let chain: Promise<unknown> = Promise.resolve();
+let chain: Promise<unknown> = Promise.resolve(),
+  /** Whoever is watching the progress of the running job. */
+  report = (_share: number) => {};
 
 /** Build the stage for a trip; calls queue up so that the last one wins. */
-function prepare(next: Trip, at: number, progress: (share: number) => void = () => {}) {
+function prepare(next: Trip, at: number) {
   const job = chain.then(async () => {
     if (next.classic) {
       if (!stage || isWorld(stage)) {
@@ -201,8 +205,12 @@ function prepare(next: Trip, at: number, progress: (share: number) => void = () 
       autoTier = ({ ultra: 'high', high: 'medium', medium: 'low', low: 'low' } as const)[autoTier];
       remember('chungju.tier', autoTier);
     }
-    await stage!.configure(next, tier(), at, progress);
-    director = isWorld(stage) ? new Director(stage.world!.ground) : undefined;
+    await stage!.configure(next, tier(), at, (share) => report(share));
+    if (!isWorld(stage)) director = peaks = undefined;
+    else if (!director || director.ground !== stage.world!.ground) {
+      director = new Director(stage.world!.ground);
+      peaks = new Peaks(stage.world!.ground);
+    }
   });
   chain = job.catch(() => {});
   return job;
@@ -229,9 +237,11 @@ async function withLoading(next: Trip, at: number) {
   box.hidden = false;
   await nextFrame();
   await nextFrame();
+  report = show;
   try {
-    await prepare(next, at, show);
+    await prepare(next, at);
   } finally {
+    report = () => {};
     box.hidden = true;
   }
 }
@@ -410,9 +420,10 @@ function pause() {
   if (mode !== 'driving') return;
   mode = 'paused';
   visit = undefined;
+  $('peaks').hidden = true;
   cancelAnimationFrame(frame);
   mixer.pause();
-  speechSynthesis?.cancel();
+  window.speechSynthesis?.cancel();
   controls.release();
   openPanel('paused');
 }
@@ -444,6 +455,7 @@ function meet(place: Place | undefined, dt: number) {
   card.classList.toggle('new', first);
   $('place-kind').textContent = first ? `새 명소 · ${place.kind}` : `${place.kind} · ${stamps.day(place.id)} 방문`;
   $('place-name').textContent = place.name;
+  $('place-english').textContent = place.english;
   $('place-lead').textContent = place.lead;
   $('place-story').textContent = place.story;
   $('place-seal').textContent = place.name.slice(0, 2);
@@ -492,6 +504,7 @@ function tick(now: number) {
     }
   }
   stage.draw(drive, dt, view);
+  if (isWorld(stage)) peaks?.update(stage.camera, !!visit || (tour && !!view.shot && view.shot.fov < 47 && view.shot.eye.y > roadFrame(drive.distance).position.y + 20));
   mixer.update(drive, trip);
   updateHud(drive, visit || tour ? undefined : place, stamps.found);
 }
@@ -558,6 +571,7 @@ function openPhoto() {
   if (mode !== 'driving' || !isWorld(stage) || !drive || busy) return;
   cancelAnimationFrame(frame);
   mode = 'photo';
+  $('peaks').hidden = true;
   mixer.pause();
   controls.release();
   $('hud').hidden = true;
@@ -628,7 +642,10 @@ function openPanel(page: Page, car = true) {
   } else if (page === 'paused') {
     $('share-link').hidden = !!trip.classic;
     $('resume').focus();
-  } else if (page === 'garage') garage.open(trip, car, mode === 'paused');
+  } else if (page === 'garage') {
+    if (isWorld(stage)) stage.stale = true;
+    garage.open(trip, car, mode === 'paused');
+  }
   else if (page === 'guide') guide.open();
   else openPicker(trip.course, mode === 'menu' || !drive ? trip.departure : stopIndex(drive.distance), !!trip.classic);
   panel.scrollTop = 0;
@@ -711,5 +728,6 @@ document.addEventListener('visibilitychange', () => {
 
 applySettings();
 refreshCover();
+if (touch) $('tour-note').innerHTML = '<b>자동 투어</b> 핸들 버튼을 다시 누르면 직접 운전합니다';
 // The menu is usable at once; the landscape follows when the page has settled.
 if (livelyCover()) wait(500).then(() => (window.requestIdleCallback ?? setTimeout)(() => attract()));

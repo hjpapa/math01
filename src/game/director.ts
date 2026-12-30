@@ -21,7 +21,7 @@ export class Director {
   /** Set for the first frame of a new take. */
   fresh = true;
 
-  constructor(private ground: Ground) {}
+  constructor(readonly ground: Ground) {}
 
   reset() {
     this.age = this.length = 0;

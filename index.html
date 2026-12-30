@@ -91,6 +91,7 @@
     </svg>
     <main id="app">
       <div id="scene" aria-hidden="true"></div>
+      <div id="peaks" aria-hidden="true" hidden></div>
       <div id="cover">
         <div class="identity">
           <img src="./icon.svg" alt="" width="65" height="39" />
@@ -170,7 +171,7 @@
           <span class="seal" id="place-seal" aria-hidden="true"></span>
           <div>
             <small id="place-kind"></small>
-            <h3 id="place-name"></h3>
+            <h3><span id="place-name"></span> <em id="place-english" lang="en"></em></h3>
             <p id="place-lead"></p>
             <p id="place-story"></p>
             <button id="sight" hidden><svg aria-hidden="true"><use href="#pin" /></svg><span id="sight-label"></span></button>
@@ -399,7 +400,7 @@
             <img id="guide-image" alt="" width="640" height="360" />
             <div>
               <small id="guide-kind"></small>
-              <h3 id="guide-name"></h3>
+              <h3><span id="guide-name"></span> <em id="guide-english" lang="en"></em></h3>
               <p id="guide-story"></p>
               <p id="guide-tip"></p>
               <p id="guide-best"></p>

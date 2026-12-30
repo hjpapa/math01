@@ -19,6 +19,7 @@ interface Cascade {
 export class Cascades {
   private list: Cascade[] = [];
   private frame = 0;
+  private far: number;
   private side = new Vector3();
   private up = new Vector3();
   private centre = new Vector3();
@@ -29,7 +30,7 @@ export class Cascades {
     count: number,
     resolution: number,
   ) {
-    shared.uShadowFar.value = count >= 3 ? 400 : count === 2 ? 210 : 75;
+    this.far = count >= 3 ? 400 : count === 2 ? 210 : 75;
     renderer.shadowMap.enabled = count > 0;
     renderer.shadowMap.type = PCFShadowMap;
     renderer.shadowMap.autoUpdate = true;
@@ -89,6 +90,7 @@ export class Cascades {
 
   update(focus: Vector3, forward: Vector3, sun: Vector3) {
     this.frame++;
+    shared.uShadowFar.value = this.far;
     this.side.set(sun.z, 0, -sun.x).normalize();
     this.up.crossVectors(sun, this.side);
     this.list.forEach((c, i) => {

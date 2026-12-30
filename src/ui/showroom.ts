@@ -61,6 +61,10 @@ export async function createShowroom(container: HTMLElement) {
     camera.lookAt(0, 0.62, 0);
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
+    // The landscape keeps its own maps of shade and lamps; set them aside for this picture.
+    const shade = shared.uShadeBox.value.clone(),
+      lamps = shared.uLocalBox.value.clone();
+    shared.uShadeBox.value.set(0, 0, 0, 0);
     shared.uLocalBox.value.set(0, 0, 0, 0);
     shared.uInside.value = 0;
     shared.uBeam.value.setScalar(0);
@@ -80,6 +84,8 @@ export async function createShowroom(container: HTMLElement) {
       vignette: 0.32,
       rays: { x: 0, y: 0, strength: 0, color: new Vector3() },
     });
+    shared.uShadeBox.value.copy(shade);
+    shared.uLocalBox.value.copy(lamps);
   }
   function tick(now: number) {
     if (!moving()) return;

@@ -423,8 +423,9 @@ export class Forest {
     };
     this.nearDepth.customProgramCacheKey = () => 'treeDepth';
 
-    const room = quality.tier === 'low' ? 40 : 130;
+    const plenty = quality.tier === 'low' ? 40 : 130;
     SPECIES_NAMES.forEach((name, i) => {
+      const room = name === 'apple' ? plenty * 2 : plenty;
       const g = this.forms[i];
       g.setAttribute('aTint', new InstancedBufferAttribute(new Uint8Array(room * 4), 4, true));
       const look = new InstancedBufferAttribute(new Float32Array(room * 4), 4),
@@ -671,49 +672,62 @@ export class Forest {
     return left > 0;
   }
 
+  /** Metres within which trees are meshes at the moment. */
+  radius = 0;
+
   /** Swap the closest portraits for full meshes. */
   private gather(eye: Vector3) {
     if (this.last.distanceToSquared(eye) < 4) return;
     this.last.copy(eye);
-    const reach = this.quality.treeMesh,
-      counts = new Array(this.meshes.length).fill(0),
+    const near: { d: number; g: Grove; i: number }[][] = this.meshes.map(() => []),
       dummy = new Object3D();
+    let reach = this.quality.treeMesh;
     for (const g of this.groves.values()) {
       if (g.x > eye.x + reach || g.x + TILE < eye.x - reach || g.z > eye.z + reach || g.z + TILE < eye.z - reach) continue;
-      const { data, tint } = g;
       for (let i = 0; i < g.count; i++) {
         const o = i * STRIDE,
-          dx = data[o] - eye.x,
-          dz = data[o + 2] - eye.z;
-        if (dx * dx + dz * dz > (reach + 4) ** 2) continue;
-        const s = data[o + 4],
-          m = this.meshes[s],
-          k = counts[s];
-        if (k >= m.instanceMatrix.count) continue;
-        counts[s]++;
-        const h = data[o + 3],
-          wide = data[o + 6] * h;
-        dummy.position.set(data[o], data[o + 1], data[o + 2]);
+          d = Math.hypot(g.data[o] - eye.x, g.data[o + 1] - eye.y, g.data[o + 2] - eye.z);
+        if (d < reach + 4) near[g.data[o + 4]].push({ d, g, i });
+      }
+    }
+    // In an orchard there are more trees than meshes: draw the switch closer for everybody.
+    near.forEach((list, s) => {
+      const room = this.meshes[s].instanceMatrix.count;
+      if (list.length <= room) return;
+      list.sort((a, b) => a.d - b.d);
+      reach = Math.min(reach, list[room].d - 4);
+    });
+    this.radius = shared.uWeather.value.w = Math.max(6, reach);
+    this.meshes.forEach((m, s) => {
+      const tints = m.geometry.getAttribute('aTint') as InstancedBufferAttribute,
+        prune = m.geometry.getAttribute('aPrune') as InstancedBufferAttribute;
+      let k = 0;
+      for (const { d, g, i } of near[s]) {
+        if (d > reach + 4 || k >= m.instanceMatrix.count) continue;
+        const { data, tint } = g,
+          o = i * STRIDE,
+          h = data[o + 3],
+          wide = data[o + 6] * h,
+          x = data[o],
+          z = data[o + 2],
+          beside = this.ground.passes(x, z)[0];
+        dummy.position.set(x, data[o + 1], z);
         dummy.rotation.y = -data[o + 5];
         dummy.scale.set(wide, h, wide);
         dummy.updateMatrix();
         m.setMatrixAt(k, dummy.matrix);
-        const beside = this.ground.passes(data[o], data[o + 2])[0];
+        tints.setXYZW(k, tint[4 * i] / 255, tint[4 * i + 1] / 255, tint[4 * i + 2] / 255, tint[4 * i + 3] / 255);
         // Keep a lorry's height free above the lanes.
         if (beside && beside.out > 0 && beside.out < 8) {
           const t = this.route.tangents[beside.at],
             to = -Math.sign(beside.side);
-          (m.geometry.getAttribute('aPrune') as InstancedBufferAttribute).setXYZW(k, -t.z * to, t.x * to, beside.out - 0.5, beside.y + 4 - data[o + 1]);
-        } else (m.geometry.getAttribute('aPrune') as InstancedBufferAttribute).setXYZW(k, 0, 0, 1, 0);
-        (m.geometry.getAttribute('aTint') as InstancedBufferAttribute).setXYZW(k, tint[4 * i] / 255, tint[4 * i + 1] / 255, tint[4 * i + 2] / 255, tint[4 * i + 3] / 255);
+          prune.setXYZW(k, -t.z * to, t.x * to, beside.out - 0.5, beside.y + 4 - data[o + 1]);
+        } else prune.setXYZW(k, 0, 0, 1, 0);
+        k++;
       }
-    }
-    this.meshes.forEach((m, s) => {
-      m.count = counts[s];
-      m.visible = counts[s] > 0;
-      m.instanceMatrix.needsUpdate = true;
-      m.geometry.getAttribute('aTint').needsUpdate = true;
-      m.geometry.getAttribute('aPrune').needsUpdate = true;
+      m.count = k;
+      m.visible = k > 0;
+      m.instanceMatrix.needsUpdate = tints.needsUpdate = prune.needsUpdate = true;
     });
   }
 

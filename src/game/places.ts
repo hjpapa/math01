@@ -84,7 +84,7 @@ export const PLACES: Place[] = [
     story: '충주에서는 100년 가까이 사과를 길러 왔습니다. 낮과 밤의 기온 차가 크고 햇볕이 좋아 색이 곱고 향이 진합니다. 1997년부터는 시내 도로변에도 사과나무를 심어 가을이면 가로수에 사과가 열립니다.',
     tip: '수확기인 가을에는 길가 농가 직판장에서 갓 딴 사과를 만날 수 있습니다.',
     best: '가을 · 낮', search: '충주사과',
-    orbit: { far: 40, up: 7, from: 205, sweep: 50, aim: 2, fov: 50 },
+    orbit: { far: 30, up: 6.5, from: 262, sweep: 40, aim: 2.2, fov: 50 },
   },
   {
     id: 'rowing', course: 'river', name: '탄금호 국제조정경기장', english: 'Tangeum Lake Rowing Center', kind: '레저',

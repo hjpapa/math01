@@ -148,13 +148,15 @@ export class Grass {
         patch = noise2(x * 0.13, z * 0.13);
       let want = wood ? 0.3 : kind === Cover.Built ? 0.3 : kind === Cover.Rock ? 0.18 : kind === Cover.Field ? 0.55 : 0.92;
       if (edge < 4) want = Math.max(want, 0.62) * (edge < 1.6 ? 0.55 : 1);
+      const mown = kind === Cover.Lawn || ground.mown(x, z);
       if (dice > want * (0.45 + 0.9 * patch)) continue;
+      if (mown && dice > 0.3) continue;
       const h = ground.height(x, z),
         cut = ground.cutting(x, z);
       if (cut > 0.4 && dice > 0.25) continue;
       const verge = edge < 4 ? 0.55 + edge * 0.12 : 1,
         wild = hash2(i * 3 + 1, cx + cz * 31),
-        plume = (shore < 30 || patch > 0.72) && wild > 0.5 && edge > 1.7;
+        plume = !mown && (shore < 30 || patch > 0.72) && wild > 0.5 && edge > 1.7;
       let cell: Cell = Cell.Grass,
         size = (0.3 + 0.42 * hash2(cz + i, i)) * verge * (0.75 + 0.6 * patch);
       if (plume) {
@@ -164,7 +166,7 @@ export class Grass {
         cell = Cell.Flowers;
         size = 0.42 + 0.2 * dice;
       }
-      if (kind === Cover.Lawn && !plume) size *= 0.4;
+      if (mown) size *= cell === Cell.Flowers ? 0.6 : 0.32;
       const dry = hash2(i, cx * 3 + cz) < tones.dryness,
         list = dry ? tones.dry : tones.live,
         c = list[Math.floor(hash2(i + 9, cz) * list.length)],

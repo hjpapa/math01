@@ -55,6 +55,7 @@ export function createGuide(stamps: Stamps, go: (place: Place) => void) {
     image.alt = place.name + ' (게임 화면)';
     $('guide-kind').textContent = `${COURSE_NAMES[place.course][0]} 코스 · ${place.kind}${day ? ' · ' + day + ' 방문' : ''}`;
     $('guide-name').textContent = place.name;
+    $('guide-english').textContent = place.english;
     $('guide-story').textContent = place.story;
     $('guide-tip').textContent = place.tip;
     $('guide-best').textContent = '추천 풍경: ' + place.best;
