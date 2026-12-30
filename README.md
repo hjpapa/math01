@@ -64,7 +64,19 @@ npm run dev
 npm run build
 ```
 
-`npm run build`는 GitHub Pages가 제공하는 `docs/` 폴더를 새로 만듭니다. `npm run check`는 타입을 검사합니다.
+`npm run build`는 배포용 파일을 `docs/`에 만들고, `npm run check`는 타입을 검사합니다.
+
+공개 사이트는 `gh-pages` 브랜치에서 나갑니다. `docs/`를 커밋한 뒤 아래 두 명령을 차례로 실행하면
+`docs/`의 내용이 `gh-pages`에 새 커밋으로 올라가고 1분쯤 뒤 사이트가 바뀝니다.
+
+```bash
+git fetch origin gh-pages
+```
+
+```bash
+git push origin $(git commit-tree HEAD:docs -p origin/gh-pages -m "Publish Chungju Drive"):refs/heads/gh-pages
+```
+
 개발 서버의 `/dev.html?course=lake&at=1200&season=autumn&time=sunset`은 메뉴 없이 풍경만 띄우는 점검용 화면입니다.
 
 | 폴더 | 내용 |

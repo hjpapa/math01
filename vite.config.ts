@@ -1,6 +1,6 @@
 import { defineConfig } from 'vite';
 
-// The site is served by GitHub Pages from /docs, so every URL has to be relative.
+// The site lives in a sub-folder of GitHub Pages (docs/ is copied to the gh-pages branch), so every URL has to be relative.
 export default defineConfig({
   base: './',
   build: {
