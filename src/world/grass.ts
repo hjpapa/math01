@@ -155,7 +155,7 @@ export class Grass {
       const verge = edge < 4 ? 0.55 + edge * 0.12 : 1,
         wild = hash2(i * 3 + 1, cx + cz * 31),
         plume = (shore < 30 || patch > 0.72) && wild > 0.5 && edge > 1.7;
-      let cell: Cell = wild > 0.55 ? Cell.Grass : Cell.TallGrass,
+      let cell: Cell = Cell.Grass,
         size = (0.3 + 0.42 * hash2(cz + i, i)) * verge * (0.75 + 0.6 * patch);
       if (plume) {
         cell = Cell.SilverGrass;

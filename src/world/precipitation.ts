@@ -75,7 +75,7 @@ export class Precipitation {
           uniform float uSnow, uStrength;
           ${FRAGMENT_LIB}
           void main(){
-            vec3 lit = uMist*(uSnow>.5?1.9:1.35)+uLamp*.10*localLight(vWorld).x+headlight(vWorld)*(uSnow>.5?.10:.045);
+            vec3 lit = uMist*(uSnow>.5?3.1:2.1)+uLamp*.10*localLight(vWorld).x+headlight(vWorld)*(uSnow>.5?.10:.045);
             float shape = uSnow>.5 ? smoothstep(1.,.15,length(vec2(q.x,q.y*2.-1.))) : (1.-q.x*q.x)*smoothstep(0.,.25,q.y)*smoothstep(1.,.6,q.y);
             gl_FragColor = vec4(lit,shape*vFade*uStrength*(1.-uInside));
           }`,
@@ -92,7 +92,7 @@ export class Precipitation {
     const { uniforms } = this.mesh.material;
     this.mesh.visible = !!kind;
     uniforms.uSnow.value = kind === 'snow' ? 1 : 0;
-    uniforms.uStrength.value = kind === 'snow' ? 0.9 : 0.34;
+    uniforms.uStrength.value = kind === 'snow' ? 1 : 0.42;
     uniforms.uBox.value.set(...(kind === 'snow' ? ([22, 13, 22] as const) : ([28, 15, 28] as const)));
     this.mesh.geometry.instanceCount = kind === 'snow' ? Math.round(this.count * 0.8) : this.count;
     this.seen = false;

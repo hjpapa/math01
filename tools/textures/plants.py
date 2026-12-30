@@ -100,6 +100,28 @@ def twig(rgb, z, rng, n_side, reach, end, wood=(0.3, 0.23, 0.17)):
     end(x, y, a, 1, 1)
 
 
+def twigs(rng):
+    """Bare winter branch: fine shoots dividing three times."""
+    rgb, z = canvas()
+
+    def grow(x, y, a, length, w, level):
+        parts = (7, 5, 4, 3)[level]
+        for k in range(parts):
+            c = vary(rng, (0.47, 0.41, 0.36), 0.08)
+            x, y, a = stroke(rgb, z, x, y, a, length / parts, rng.normal(0, 0.11), w, w * 0.86, 4 - level, 4 - level, c * 0.8, c * 1.12, 0.45)
+            if level == 0:
+                a = a * 0.6 + math.pi / 2 * 0.4
+            w *= 0.86
+            if level < 3 and (k or level):
+                for side in (-1, 1):
+                    if rng.random() < 0.9:
+                        grow(x, y, a + side * rng.uniform(0.5, 0.95), length * rng.uniform(0.4, 0.56) * (1 - 0.07 * k), max(2.3, w * 0.66), level + 1)
+
+    n = N * S
+    grow(n / 2, n - 4, math.pi / 2, n * 0.84, 9.5, 0)
+    return rgb, z
+
+
 def redpine(rng):
     rgb, z = canvas()
 
@@ -271,7 +293,7 @@ if __name__ == '__main__':
     cells = [
         photo('leaves/oak_color.png'), photo('leaves/ash_color.png'), photo('leaves/pine_color.png'), photo('leaves/aspen_color.png', (0.42, 0.53, 0.22)),
         shrink(*redpine(r(1))), shrink(*blossom(r(2))), shrink(*broad(r(3), green, 0.27, (36, 56), 22)), shrink(*willow(r(4))),
-        shrink(*tuft(r(5), 520, 0.9, green, 0.1, 0.5)), shrink(*tuft(r(6), 360, 0.97, green, 0.22, 0.42)), shrink(*tuft(r(7), 260, 0.8, green, 0.35, 0.3, 9)), shrink(*flowers(r(8))),
+        shrink(*tuft(r(5), 520, 0.9, green, 0.1, 0.5)), shrink(*twigs(r(6))), shrink(*tuft(r(7), 260, 0.8, green, 0.35, 0.3, 9)), shrink(*flowers(r(8))),
         bark('pine_color_1k.jpg', (1.05, 0.98, 0.95)), bark('oak_color_1k.jpg', (0.92, 0.9, 0.88)), shrink(*ginkgo(r(9))), shrink(*broad(r(10), green, 0.3, (36, 54), 20, 0.04, 0.4)),
     ]
     sheet = np.concatenate([np.concatenate(cells[i:i + 4], 1) for i in range(0, 16, 4)])

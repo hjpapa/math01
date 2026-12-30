@@ -65,9 +65,9 @@ const ALBEDO: Record<Trip['season'], [number, number, number]> = {
 /** Colour grading for each hour and weather: tint, contrast, saturation. */
 function grade({ time, weather }: Trip): { tint: [number, number, number]; contrast: number; saturation: number; gain: number } {
   if (time === 'night') return { tint: [0.95, 0.985, 1.12], contrast: 1.28, saturation: 1.12, gain: 0.62 };
-  if (weather === 'rain') return { tint: [0.98, 1, 1.03], contrast: 1.24, saturation: 1.06, gain: 0.72 };
-  if (weather === 'snow') return { tint: [0.99, 1, 1.03], contrast: 1.18, saturation: 1.0, gain: 0.7 };
-  if (weather === 'fog') return { tint: [1.01, 1, 1], contrast: 1.16, saturation: 1.05, gain: 0.72 };
+  if (weather === 'rain') return { tint: [0.97, 1, 1.03], contrast: 1.42, saturation: 1.12, gain: 0.58 };
+  if (weather === 'snow') return { tint: [0.975, 1, 1.035], contrast: 1.34, saturation: 1.1, gain: 0.56 };
+  if (weather === 'fog') return { tint: [1, 1, 1.01], contrast: 1.26, saturation: 1.1, gain: 0.66 };
   if (time === 'sunset') return { tint: [1.035, 1, 0.965], contrast: 1.34, saturation: 1.28, gain: 0.78 };
   if (time === 'morning') return { tint: [1.02, 1, 0.985], contrast: 1.34, saturation: 1.24, gain: 0.76 };
   return { tint: [1.01, 1, 0.985], contrast: 1.4, saturation: 1.28, gain: 0.75 };
@@ -131,7 +131,7 @@ export class WorldStage {
     this.renderer.domElement.addEventListener('webglcontextlost', (e) => e.preventDefault());
     container.replaceChildren(this.renderer.domElement);
     this.sky = new SkyDome(this.renderer, this.scene, asset('sky/'));
-    this.falling = new Precipitation(this.scene, this.slow ? 500 : 3600);
+    this.falling = new Precipitation(this.scene, this.slow ? 1600 : 3600);
   }
 
   /** Fetch a course ahead of time. */

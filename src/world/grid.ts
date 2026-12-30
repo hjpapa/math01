@@ -77,7 +77,7 @@ export class PowerGrid {
       const soup = new Soup(),
         origin = new Vector3(t.x, t.y, t.z);
       lattice(soup, t);
-      const mesh = soup.mesh(materials.steel, origin, false, true);
+      const mesh = soup.mesh(materials.props, origin, false, true);
       mesh.name = 'tower';
       this.group.add(mesh);
       this.parts.push({ mesh, x: t.x, z: t.z });
@@ -104,7 +104,7 @@ function lattice(soup: Soup, t: Tower) {
   const c = Math.cos(t.angle),
     s = Math.sin(t.angle),
     at = (u: number, y: number, v: number): P3 => [t.x + u * c - v * s, t.y + y, t.z + u * s + v * c],
-    steel = 0xa3abad,
+    steel = 0x7d8587,
     half = (y: number) => (y < 22 ? 4.4 - (y / 22) * 2.9 : 1.5 - ((y - 22) / 24) * 1.1),
     levels = [-2, 5, 11, 16, 20, 23.5, 27, 30.5, 34, 37.5, 41, 46];
   for (let i = 1; i < levels.length; i++) {

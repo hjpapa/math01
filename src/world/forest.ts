@@ -68,6 +68,14 @@ const FOLIAGE: Record<Season, Partial<Record<SpeciesName, Tint[]>> & { any: Tint
   },
   winter: { any: [[1, 1, 1, 0]] },
 };
+/** Autumn hills are browner than single leaves suggest. */
+const MELLOW: Partial<Record<SpeciesName, Tint[]>> = {},
+  soften = (list: Tint[]) =>
+    list.map(([r, g, b, a]): Tint => {
+      const l = 0.3 * r + 0.59 * g + 0.11 * b,
+        k = a ? 0.2 : 0;
+      return [(r + (l - r) * k) * 0.9, (g + (l - g) * k) * 0.9, (b + (l - b) * k) * 0.9, a];
+    });
 const EVERGREEN: Tint[] = [[0.03, 0.052, 0.018, 0.75], [0.038, 0.06, 0.02, 0.75], [0.026, 0.044, 0.017, 0.75]];
 
 const cellFor = (name: SpeciesName, season: Season): Cell | undefined =>
@@ -280,7 +288,13 @@ export class Forest {
         // Meshes take over close by; keep the shadow pass complete.
         float keep = isOrthographic ? 1. : step(uWeather.w,gap);
         vec2 frame = uFrame[int(aLook.x+.5)];
-        vec3 transformed = aTree.xyz+(across*position.x*frame.x*aLook.z+vec3(0.,position.y*frame.y,0.))*aTree.w*keep;
+        // Seen from above, the crown leans back towards the eye so it keeps its volume.
+        vec3 lean = vec3(0.,1.,0.);
+        if (!isOrthographic){
+          float steep = toEye.y/max(gap,1.);
+          lean = normalize(mix(lean,normalize(cross(toEye,across)),smoothstep(.12,.7,steep)*.82));
+        }
+        vec3 transformed = aTree.xyz+(across*position.x*frame.x*aLook.z+vec3(0.,.55*frame.y,0.)+lean*(position.y-.55)*frame.y)*aTree.w*keep;
         float a = (atan(flat2.y,flat2.x)-aLook.y)/6.2831853*${VIEWS.toFixed(1)};
         a = mod(a,${VIEWS.toFixed(1)});
         float f0 = floor(a), f1 = mod(f0+1.,${VIEWS.toFixed(1)});
@@ -347,10 +361,17 @@ export class Forest {
         attribute vec4 trait;
         attribute vec4 aTint;
         attribute vec4 aLook;
+        attribute vec4 aPrune;
+        varying vec2 vOver;
         uniform float uTime;
         uniform vec4 uWeather;
       `,
       bend = /* glsl */ `#include <begin_vertex>
+        {
+          // How far this leaf reaches over the carriageway, and its height above the clearance.
+          vec3 off = mat3(instanceMatrix)*position;
+          vOver = trait.g>.5 ? vec2(dot(off.xz,aPrune.xy)-aPrune.z,off.y-aPrune.w) : vec2(-1.,1.);
+        }
         {
           float phase = instanceMatrix[3].x*.13+instanceMatrix[3].z*.17;
           float gust = sin(uTime*1.1+phase)*.6+sin(uTime*2.7+phase*2.3)*.25;
@@ -369,10 +390,12 @@ export class Forest {
             .replace('#include <begin_vertex>', bend + '\nvTrait=trait;\nvTint=aTint;\nvLook=aLook;'),
         fragment: (s) =>
           s
-            .replace('float skyOpen', `varying vec4 vTrait;\nvarying vec4 vTint;\nvarying vec4 vLook;\n${RECOLOR}\nfloat skyOpen`)
+            .replace('float skyOpen', `varying vec4 vTrait;\nvarying vec4 vTint;\nvarying vec4 vLook;\nvarying vec2 vOver;\n${RECOLOR}\nfloat skyOpen`)
             .replace(
               '#include <map_fragment>',
               /* glsl */ `#include <map_fragment>
+              // Pruned over the carriageway, and never in the lens.
+              if ((vOver.x>0. && vOver.y<0.) || length(vViewPosition)<1.6+2.6*gradientNoise(gl_FragCoord.xy)) discard;
               {
                 // Sprays seen edge-on would read as shards of paper.
                 vec3 plane = normalize(cross(dFdx(vViewPosition),dFdy(vViewPosition)));
@@ -389,6 +412,9 @@ export class Forest {
       shader.uniforms.uTime = shared.uTime;
       shader.uniforms.uWeather = shared.uWeather;
       shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\n' + sway).replace('#include <begin_vertex>', bend);
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying vec2 vOver;')
+        .replace('#include <map_fragment>', 'if (vOver.x>0. && vOver.y<0.) discard;\n#include <map_fragment>');
     };
     this.nearDepth.customProgramCacheKey = () => 'treeDepth';
 
@@ -400,6 +426,7 @@ export class Forest {
         [r, gg, b] = SPECIES[name].barkTone ?? [1, 1, 1];
       for (let k = 0; k < room; k++) look.setXYZW(k, luma[i], r, gg, b);
       g.setAttribute('aLook', look);
+      g.setAttribute('aPrune', new InstancedBufferAttribute(new Float32Array(room * 4), 4));
       const m = new InstancedMesh(g, this.near, room);
       m.count = 0;
       m.castShadow = m.receiveShadow = true;
@@ -417,7 +444,7 @@ export class Forest {
   private tintFor(species: number, dice: number): Tint {
     const name = SPECIES_NAMES[species];
     if (SPECIES[name].evergreen) return EVERGREEN[Math.floor(dice * EVERGREEN.length)];
-    const list = FOLIAGE[this.season][name] ?? FOLIAGE[this.season].any;
+    const list = this.season === 'autumn' ? (MELLOW[name] ??= soften(FOLIAGE.autumn[name] ?? FOLIAGE.autumn.any)) : (FOLIAGE[this.season][name] ?? FOLIAGE[this.season].any);
     return list[Math.floor(dice * list.length)];
   }
 
@@ -666,6 +693,13 @@ export class Forest {
         dummy.scale.set(wide, h, wide);
         dummy.updateMatrix();
         m.setMatrixAt(k, dummy.matrix);
+        const beside = this.ground.passes(data[o], data[o + 2])[0];
+        // Keep a lorry's height free above the lanes.
+        if (beside && beside.out > 0 && beside.out < 8) {
+          const t = this.route.tangents[beside.at],
+            to = -Math.sign(beside.side);
+          (m.geometry.getAttribute('aPrune') as InstancedBufferAttribute).setXYZW(k, -t.z * to, t.x * to, beside.out - 0.5, beside.y + 4 - data[o + 1]);
+        } else (m.geometry.getAttribute('aPrune') as InstancedBufferAttribute).setXYZW(k, 0, 0, 1, 0);
         (m.geometry.getAttribute('aTint') as InstancedBufferAttribute).setXYZW(k, tint[4 * i] / 255, tint[4 * i + 1] / 255, tint[4 * i + 2] / 255, tint[4 * i + 3] / 255);
       }
     }
@@ -674,6 +708,7 @@ export class Forest {
       m.visible = counts[s] > 0;
       m.instanceMatrix.needsUpdate = true;
       m.geometry.getAttribute('aTint').needsUpdate = true;
+      m.geometry.getAttribute('aPrune').needsUpdate = true;
     });
   }
 

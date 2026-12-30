@@ -43,12 +43,12 @@ export interface Place {
 export const PLACES: Place[] = [
   {
     id: 'cherry-road', course: 'lake', name: '충주댐 벚꽃길', english: 'Chungju Dam Cherry Blossom Road', kind: '꽃길',
-    from: 120, to: 620, x: 1432, z: -2735,
+    from: 120, to: 620, x: 1560, z: -2566,
     lead: '댐으로 오르는 길을 따라 봄이 먼저 도착하는 곳',
     story: '4월이면 충주댐 아래 도로와 산책로가 벚꽃으로 뒤덮입니다. 예전부터 봄나들이 행사와 벚꽃 걷기가 열려 온 충주의 대표 봄 드라이브 코스입니다.',
     tip: '댐 아래 공원에 차를 세우고 순환 산책로를 걸어 보세요.',
     best: '봄 · 아침', search: '충주댐 벚꽃길',
-    orbit: { far: 46, up: 9, from: 150, sweep: 34, aim: 4, fov: 44 },
+    orbit: { far: 62, up: 17, from: 292, sweep: 30, aim: 3, fov: 46 },
   },
   {
     id: 'dam', course: 'lake', name: '충주댐', english: 'Chungju Dam', kind: '댐',
@@ -66,7 +66,7 @@ export const PLACES: Place[] = [
     story: '마즈막재에서 출발해 심항산 둘레와 호숫가를 잇는 길입니다. 출렁다리와 조망대를 지나며, 심항산을 도는 핵심 구간은 3.8km 남짓이라 1시간 반 정도면 걸을 수 있습니다.',
     tip: '마즈막재 주차장에서 시작하는 사람이 많습니다. 숲 그늘이 깊어 여름에도 시원합니다.',
     best: '여름 · 아침', search: '종댕이길',
-    orbit: { far: 420, up: 150, from: 40, sweep: 44, aim: 10, fov: 46, shift: [260, 40] },
+    orbit: { far: 420, up: 140, from: 40, sweep: 44, aim: 6, fov: 46, shift: [260, 40] },
   },
   {
     id: 'pass', course: 'lake', name: '마즈막재', english: 'Majeumakjae Pass', kind: '고개',
@@ -84,7 +84,7 @@ export const PLACES: Place[] = [
     story: '충주에서는 100년 가까이 사과를 길러 왔습니다. 낮과 밤의 기온 차가 크고 햇볕이 좋아 색이 곱고 향이 진합니다. 1997년부터는 시내 도로변에도 사과나무를 심어 가을이면 가로수에 사과가 열립니다.',
     tip: '수확기인 가을에는 길가 농가 직판장에서 갓 딴 사과를 만날 수 있습니다.',
     best: '가을 · 낮', search: '충주사과',
-    orbit: { far: 95, up: 26, from: 205, sweep: 46, aim: 2, fov: 46 },
+    orbit: { far: 40, up: 7, from: 205, sweep: 50, aim: 2, fov: 50 },
   },
   {
     id: 'rowing', course: 'river', name: '탄금호 국제조정경기장', english: 'Tangeum Lake Rowing Center', kind: '레저',
@@ -133,12 +133,12 @@ export const PLACES: Place[] = [
   },
   {
     id: 'goguryeo', course: 'river', name: '충주 고구려비', english: 'Goguryeo Monument, Chungju', kind: '문화유산',
-    from: 19300, to: 19850, x: -2508, z: -1469,
+    from: 19300, to: 19850, x: -2490, z: -1444,
     lead: '한반도에 남은 단 하나의 고구려비',
     story: '1979년 마을 입구에 서 있던 돌에서 고구려의 글자가 발견되었습니다. 고구려가 남한강까지 내려왔음을 보여 주는 국보로, 한반도에서 확인된 고구려비는 이것뿐입니다.',
     tip: '비석은 전시관 안에 있습니다. 코스에서 차로 2분 거리입니다.',
     best: '사계절', search: '충주고구려비전시관',
-    orbit: { far: 120, up: 42, from: 150, sweep: 44, aim: 4, fov: 44 },
+    orbit: { far: 21, up: 5, from: 160, sweep: 60, aim: 2.6, fov: 48 },
   },
   {
     id: 'suanbo', course: 'spa', name: '수안보온천', english: 'Suanbo Hot Springs', kind: '온천',
@@ -156,16 +156,16 @@ export const PLACES: Place[] = [
     story: '석문천을 따라 온천수에 발을 담글 수 있는 족욕길이 약 360m 이어집니다. 누구나 무료로 즐길 수 있는 수안보의 사랑방입니다.',
     tip: '운영 시간은 계절마다 다르니 미리 확인하고, 수건을 챙겨 오세요.',
     best: '가을 · 노을', search: '수안보 물탕공원',
-    orbit: { far: 58, up: 13, from: 32, sweep: 52, aim: 2.5, fov: 46 },
+    orbit: { far: 34, up: 6.5, from: 24, sweep: 56, aim: 2.4, fov: 48 },
   },
   {
     id: 'suanbo-cherry', course: 'spa', name: '수안보 벚꽃길', english: 'Suanbo Cherry Blossom Road', kind: '꽃길',
-    from: 1080, to: 2050, x: 60, z: -300,
+    from: 1080, to: 2050, x: -300, z: -104,
     lead: '온천 마을 개울을 따라 걷는 꽃 터널',
     story: '석문천을 따라 늘어선 벚나무가 4월이면 꽃 터널을 만듭니다. 이 무렵 수안보온천제가 열려 온천과 벚꽃을 함께 즐길 수 있습니다.',
     tip: '산으로 둘러싸인 마을이라 시내보다 며칠 늦게 꽃이 핍니다.',
     best: '봄 · 낮', search: '수안보 벚꽃길',
-    orbit: { far: 60, up: 10, from: 20, sweep: 40, aim: 4, fov: 46 },
+    orbit: { far: 50, up: 11, from: 84, sweep: 34, aim: 3, fov: 48 },
   },
   {
     id: 'west-library', course: 'west', name: '서충주도서관', english: 'Seochungju Library', kind: '도시',
@@ -174,7 +174,7 @@ export const PLACES: Place[] = [
     story: '학교와 공원 사이에 자리한 서충주신도시의 공공도서관입니다. 새로 생긴 동네의 하루가 이곳을 중심으로 오갑니다.',
     tip: '이용 시간은 충주시립도서관 누리집에서 확인하세요.',
     best: '봄 · 낮', search: '서충주도서관',
-    orbit: { far: 110, up: 34, from: 196, sweep: 46, aim: 7, fov: 44 },
+    orbit: { far: 100, up: 28, from: 202, sweep: 44, aim: 7, fov: 44 },
   },
   {
     id: 'new-town', course: 'west', name: '서충주신도시', english: 'Seochungju New Town', kind: '도시',

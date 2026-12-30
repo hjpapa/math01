@@ -75,6 +75,8 @@ const ROAD = /* glsl */ `
     // Puddles collect in the wheel paths and along the kerb.
     puddle = uWeather.x*(1.-localLight(vWorld).z)*smoothstep(.56,.80,soft(p*.21)*.5+soft(p*.9)*.22+track*.17+smoothstep(1.4,.2,edge)*.22);
     bumps = (1.-smoothstep(12.,55.,dist))*(1.-puddle);
+    // Tyres keep two dark lines open; slush lies between them.
+    snowCover = mix(.42+.5*mid,.05+.12*fine,clamp(track*1.35+exp(-pow(c/.55,2.))*.25*driven,0.,1.));
   }
 `;
 
@@ -129,6 +131,7 @@ export class RoadMaterials {
           s.replace('float skyOpen', NOISE + '\nfloat skyOpen').replace(
             '#include <color_fragment>',
             /* glsl */ `#include <color_fragment>
+            snowCover = .38;
             {
               float d = length(vWorld-cameraPosition), near = 1.-smoothstep(18.,60.,d);
               float wear = soft(vWorld.xz*13.)*.55+soft(vWorld.xz*37.)*.3+soft(vWorld.xz*.7)*.32;

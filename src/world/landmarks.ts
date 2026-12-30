@@ -634,7 +634,7 @@ export class Landmarks {
     works.box(works.stone, s, 0, 0.5, 0, 0.62, 2.0, 0.42, 0x8c857a);
     works.hanok(s.sub(0, 0, 0), 6, 5, 3.6, { open: true, base: 0.35, rise: 2.4 });
     works.board(s.sub(5.4, 0, 3), 2.8, 0.78, 0.9, this.sheet.board('충주 고구려비'));
-    this.put(works, x, z, 1400);
+    this.put(works, x, z, 1400, 25);
   }
 
   // ------------------------------------------------------------ Suanbo

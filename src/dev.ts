@@ -52,6 +52,15 @@ async function stage() {
       centre = position.addScaledVector(right, drive.offset);
     shot = { eye: centre.clone().addScaledVector(forward, Math.cos(a) * num('far', 7)).addScaledVector(right, Math.sin(a) * num('far', 7)).setY(centre.y + num('up', 1.6)), target: centre.clone().setY(centre.y + num('aim', 0.8)), fov: num('fov', 45) };
   }
+  if (shot && q.has('zoom')) {
+    // zoom=x,y,factor in normalised screen coordinates of the first picture
+    const [zx, zy, f] = q.get('zoom')!.split(',').map(Number),
+      c = new PerspectiveCamera(shot.fov, innerWidth / innerHeight, 0.1, 30000);
+    c.position.copy(shot.eye);
+    c.lookAt(shot.target);
+    c.updateMatrixWorld();
+    shot = { eye: shot.eye, target: new Vector3(zx, zy, 0.9999).unproject(c), fov: shot.fov / f };
+  }
   if (shot) view.settle(shot.eye);
   if (q.has('scale')) Object.assign((view as never as { size: object }).size, { scale: num('scale', 1) });
   view.resize();

@@ -288,16 +288,13 @@ export class Highway {
   }
 
   private run(soup: Soup, a: Frame, b: Frame, p: Profile, q: Profile, side: number, x0: number, y0: number, x1: number, y1: number, color: number | P3, shade = 1) {
-    soup.quad(
-      a.at(side * (p.half + x0), y0),
-      a.at(side * (p.half + x1), y1),
-      b.at(side * (q.half + x1), y1),
-      b.at(side * (q.half + x0), y0),
-      color,
-      undefined,
-      undefined,
-      shade,
-    );
+    const c0 = a.at(side * (p.half + x0), y0),
+      c1 = a.at(side * (p.half + x1), y1),
+      c2 = b.at(side * (q.half + x1), y1),
+      c3 = b.at(side * (q.half + x0), y0);
+    // Mirrored for the left, so that faces keep looking up and towards the road.
+    if (side > 0) soup.quad(c0, c1, c2, c3, color, undefined, undefined, shade);
+    else soup.quad(c1, c0, c3, c2, color, undefined, undefined, shade);
   }
 
   private markings(paint: Soup, a: Frame, b: Frame, p: Profile, q: Profile, sides: readonly number[]) {

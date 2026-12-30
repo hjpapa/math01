@@ -39,6 +39,8 @@ export const shared = {
   uBeamAt: { value: new Vector3() },
   uBeamTo: { value: new Vector3(0, 0, -1) },
   uBeam: { value: new Vector3() },
+  /** Distance at which shadow maps give way to plain sunlight. */
+  uShadowFar: { value: 220 },
   /** Nearest lamps and oncoming headlights, mirrored by wet roads: position and power. */
   uSparks: { value: Array.from({ length: 8 }, () => new Vector4()) },
 };
@@ -65,6 +67,7 @@ export const FRAGMENT_LIB = /* glsl */ `
   uniform vec3 uBeamTo;
   uniform vec3 uBeam;
   uniform vec4 uSparks[8];
+  uniform float uShadowFar;
 
   /** Street lamp light, shop light, tunnel cover around a point. */
   vec3 localLight(vec3 p){
@@ -145,17 +148,23 @@ const CASCADES = /* glsl */ `
     mat2 turn = mat2(cos(a),sin(a),-sin(a),cos(a));
     vec3 c = vDirectionalShadowCoord[0].xyz/vDirectionalShadowCoord[0].w;
     c.z += directionalLightShadows[0].shadowBias;
+    vec2 e = abs(c.xy-.5)*2.;
+    #if NUM_DIR_LIGHT_SHADOWS == 1
+    if (within(c,.004)) return mix(tapShadow(directionalShadowMap[0],directionalLightShadows[0].shadowMapSize,directionalLightShadows[0].shadowRadius,c,turn),1.,smoothstep(.7,1.,max(e.x,e.y)));
+    #else
     if (within(c,.004)) return tapShadow(directionalShadowMap[0],directionalLightShadows[0].shadowMapSize,directionalLightShadows[0].shadowRadius,c,turn);
-    #if NUM_DIR_LIGHT_SHADOWS > 1
     c = vDirectionalShadowCoord[1].xyz/vDirectionalShadowCoord[1].w;
     c.z += directionalLightShadows[1].shadowBias;
+    e = abs(c.xy-.5)*2.;
+    #if NUM_DIR_LIGHT_SHADOWS == 2
+    if (within(c,.004)) return mix(tapShadow(directionalShadowMap[1],directionalLightShadows[1].shadowMapSize,directionalLightShadows[1].shadowRadius,c,turn),1.,smoothstep(.6,1.,max(e.x,e.y)));
+    #else
     if (within(c,.004)) return tapShadow(directionalShadowMap[1],directionalLightShadows[1].shadowMapSize,directionalLightShadows[1].shadowRadius,c,turn);
-    #endif
-    #if NUM_DIR_LIGHT_SHADOWS > 2
     c = vDirectionalShadowCoord[2].xyz/vDirectionalShadowCoord[2].w;
     c.z += directionalLightShadows[2].shadowBias;
-    vec2 e = abs(c.xy-.5)*2.;
-    if (within(c,.004)) return mix(tapShadow(directionalShadowMap[2],directionalLightShadows[2].shadowMapSize,directionalLightShadows[2].shadowRadius,c,turn),1.,smoothstep(.8,1.,max(e.x,e.y)));
+    e = abs(c.xy-.5)*2.;
+    if (within(c,.004)) return mix(tapShadow(directionalShadowMap[2],directionalLightShadows[2].shadowMapSize,directionalLightShadows[2].shadowRadius,c,turn),1.,smoothstep(.6,1.,max(e.x,e.y)));
+    #endif
     #endif
     return 1.;
   }
@@ -180,7 +189,9 @@ const LIGHTS = /* glsl */ `
     getDirectionalLightInfo( directionalLights[0], directLight );
     sunlit = landShade( vWorld )*(1.-step(.5,local.z));
     #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
-      if ( receiveShadow && sunlit > .004 ) sunlit *= cascades();
+      // Seen from high above, shadows end softly instead of at the edge of the map.
+      float away = smoothstep( .55, 1., length( vWorld - cameraPosition ) / uShadowFar );
+      if ( receiveShadow && sunlit > .004 && away < 1. ) sunlit *= mix( cascades(), 1., away );
     #endif
     directLight.color *= sunlit;
     #ifdef LEAF
@@ -303,7 +314,7 @@ export function shade<T extends Material>(material: T, look: Look = {}): T {
         .replace('#include <lights_fragment_begin>', LIGHTS)
         .replace('#include <lights_fragment_maps>', REFLECTIONS)
         .replace('#include <fog_fragment>', 'gl_FragColor.rgb = aerial( gl_FragColor.rgb, vWorld );')
-        .replace('void main() {', 'float skyOpen = 1.;\nvoid main() {');
+        .replace('void main() {', 'float skyOpen = 1.;\nfloat snowCover = 1.;\nvoid main() {');
     if (leaf) fragment = `#define LEAF ${leaf.toFixed(3)}\n` + fragment;
     if (reflective) fragment = `#define REFLECTIVE ${reflective.toFixed(3)}\n` + fragment;
     if (!sheltered)
@@ -316,8 +327,8 @@ export function shade<T extends Material>(material: T, look: Look = {}): T {
           float wet = uWeather.x*open*smoothstep(.1,.8,up);
           diffuseColor.rgb *= 1.-wet*${porous.toFixed(2)}*.55;
           roughnessFactor = mix(roughnessFactor,min(roughnessFactor,.32),wet*.8);
-          float snow = uWeather.y*open*smoothstep(.45,.8,up);
-          diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.78,.82,.87),snow);
+          float snow = uWeather.y*open*smoothstep(.45,.8,up)*snowCover;
+          diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.66,.71,.78),snow);
           metalnessFactor *= 1.-snow;
           roughnessFactor = mix(roughnessFactor,.75,snow);
         }

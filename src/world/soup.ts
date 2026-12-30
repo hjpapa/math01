@@ -86,6 +86,14 @@ export class Soup {
     if (shade !== 1) k = [k[0] * shade, k[1] * shade, k[2] * shade];
     const n = normal ?? unit(cross(sub(b, a), sub(d, a))),
       o = this.p.length / 3;
+    if (normal) {
+      // Wind the face the way its normal points, or two-sided lighting turns it upside down.
+      const g = cross(sub(b, a), sub(d, a));
+      if (g[0] * n[0] + g[1] * n[1] + g[2] * n[2] < 0) {
+        [b, d] = [d, b];
+        if (uv) uv = [uv[0], uv[1], uv[6], uv[7], uv[4], uv[5], uv[2], uv[3]];
+      }
+    }
     this.vertex(a, n, k, uv?.[0] ?? 0, uv?.[1] ?? 0);
     this.vertex(b, n, k, uv?.[2] ?? 1, uv?.[3] ?? 0);
     this.vertex(c, n, k, uv?.[4] ?? 1, uv?.[5] ?? 1);

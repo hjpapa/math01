@@ -13,7 +13,7 @@ export const enum Cell {
   CherryLeaf,
   Willow,
   Grass,
-  TallGrass,
+  Twigs,
   SilverGrass,
   Flowers,
   PineBark,
@@ -100,7 +100,7 @@ export function growTree(name: SpeciesName, bare: boolean, leafCell?: Cell, deta
     color: number[] = [],
     index: number[] = [],
     leafless = bare && !s.evergreen,
-    leaf = leafCell ?? s.leaf,
+    leaf = leafless ? Cell.Twigs : (leafCell ?? s.leaf),
     crownBase = s.bole,
     centre: V = [0, (1 + crownBase) / 2, 0],
     half: V = [s.width / 2, (1 - crownBase) / 2, s.width / 2];
@@ -155,26 +155,11 @@ export function growTree(name: SpeciesName, bare: boolean, leafCell?: Cell, deta
     return Math.min(1, Math.max(0, (d - 0.25) / 0.7));
   };
 
-  /** One spray of leaves, or a fork of bare twigs in winter. */
+  /** One spray of leaves, or of bare twigs in winter. */
   const spray = (base: V, dir: V, size: number, hang = 0) => {
     const d = norm([dir[0], dir[1] - hang, dir[2]]);
     let side = norm(cross(d, [r(-1, 1), r(-1, 1), r(-1, 1)]));
     if (!isFinite(side[0])) side = [1, 0, 0];
-    if (leafless) {
-      for (let k = 0; k < 3; k++) {
-        const spread = add(d, side, (k - 1) * 0.55 + r(-0.15, 0.15)),
-          tip = add(base, norm(spread), size * r(0.7, 1.05)),
-          w = 0.0016 + size * 0.006,
-          n = outward(tip),
-          e = norm(cross(norm(spread), [r(-1, 1), 0.2, r(-1, 1)]));
-        const o = push(add(base, e, w), n, 0.1, 0, s.bark, 0.75, true, 0.9, 0.5);
-        push(add(base, e, -w), n, 0.2, 0, s.bark, 0.75, true, 0.9, 0.5);
-        push(add(tip, e, -w * 0.25), n, 0.2, 1, s.bark, 0.75, true, 0.9, 0.5);
-        push(add(tip, e, w * 0.25), n, 0.1, 1, s.bark, 0.75, true, 0.9, 0.5);
-        index.push(o, o + 1, o + 2, o, o + 2, o + 3);
-      }
-      return;
-    }
     const tone = rnd(),
       w = size * 0.5,
       tip = add(base, d, size),

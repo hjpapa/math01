@@ -1,3 +1,4 @@
+import { shared } from './shading';
 import { Color, DirectionalLight, PCFShadowMap, Scene, Vector3, type WebGLRenderer } from 'three';
 
 interface Cascade {
@@ -28,6 +29,7 @@ export class Cascades {
     count: number,
     resolution: number,
   ) {
+    shared.uShadowFar.value = count >= 3 ? 400 : count === 2 ? 210 : 75;
     renderer.shadowMap.enabled = count > 0;
     renderer.shadowMap.type = PCFShadowMap;
     renderer.shadowMap.autoUpdate = true;

@@ -107,7 +107,7 @@ const FRAGMENT = /* glsl */ `
       float hills = .035+.03*sin(ray.x*7.+ray.z*3.)+.02*sin(ray.z*17.);
       color = mix(uGround,color,smoothstep(hills-.02,hills+.02,ray.y));
       color = mix(color,uGround*1.5,smoothstep(-.02,-.25,ray.y));
-    } else color = mix(uGround,color,smoothstep(-.03,.0,ray.y));
+    }
     gl_FragColor = vec4(color,1.);
   }
 `;
@@ -197,7 +197,7 @@ export class SkyDome {
     // Overcast light: the energy of sun and sky arrives diffused.
     const total = sky.ambient.map((v, c) => v + sky.light[c] * Math.max(sun.y, 0.05)),
       grey = (total[0] + total[1] + total[2]) / 3,
-      deck = total.map((v) => ((v * 0.45 + grey * 0.55) * (weather === 'snow' ? 0.72 : 0.42)) / Math.PI);
+      deck = total.map((v, c) => ((v * 0.2 + grey * 0.8) * [0.9, 0.985, 1.12][c] * (weather === 'snow' ? 0.6 : 0.36)) / Math.PI);
     this.veil.fromArray(deck);
     if (night) this.veil.set(0.0021, 0.0024, 0.0032).multiplyScalar(weather === 'snow' ? 2.6 : 1.5);
     u.uClouds.value = clouds;
