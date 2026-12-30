@@ -469,7 +469,8 @@ export class Forest {
       blocked = (s: number, side: number, room: number) =>
         branches.some(([at, sd, skew, width]) => sd === side && Math.abs(at + skew * route.at(at).half - s) < width / 2 + room) ||
         stopsigns.some(([at, sd]) => sd === side && Math.abs(at - s) < 6);
-    for (let s = 4; s < route.length; s += 2) {
+    // Ten-metre spacing puts the opposite row on odd metres.
+    for (let s = 4; s < route.length; s++) {
       const p = route.at(s);
       if (p.span || route.counter.has(s)) continue;
       const town = isUrbanStyle(p.style),
@@ -490,6 +491,21 @@ export class Forest {
         const name: SpeciesName = blossom ? 'cherry' : p.style === 'avenue' || p.style === 'business' ? 'ginkgo' : 'zelkova',
           [lo, hi] = SPECIES[name].height;
         add(x, town ? q.y + 0.12 : land - 0.05, z, name, lo + (hi - lo) * hash2(s + 5, side + 9) * (town ? 0.7 : 1));
+      }
+    }
+    // Group plantings on the inside of surveyed park and residential parcels.
+    for (const [x, z, bearing, length, estate] of ground.gardens) {
+      const dx = Math.cos(bearing),
+        dz = -Math.sin(bearing);
+      const spacing = 2.65;
+      for (let i = 0.85; i < length - 0.24; i += spacing) {
+        const along = i - length * 0.5;
+        if ((estate && Math.abs(along) < 5.9) || hash2(x, Math.trunc(i / 13) + z) < 0.19) continue;
+        const u = x + dx * along,
+          v = z + dz * along;
+        const style = hash2(i, x + z),
+          tree = style > 0.87;
+        add(u, ground.height(u, v) - 0.06, v, tree ? (style > 0.95 ? 'redpine' : 'zelkova') : 'bush', (tree ? 3.55 : 0.91) * (1 + 0.6 * hash2(i, z)));
       }
     }
     const { trees } = route.pack.places;

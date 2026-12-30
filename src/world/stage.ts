@@ -5,7 +5,7 @@ import { Cascades } from '../engine/shadows';
 import { shared } from '../engine/shading';
 import { SkyDome } from '../engine/sky';
 import { noise2, step01 } from '../engine/noise';
-import { CARS, type Drive } from '../game/drive';
+import { CARS, chaseBack, type Drive } from '../game/drive';
 import { mapRoute, roadFrame, selectRoute, type CourseKey } from '../game/route';
 import { PAINTS, type Trip } from '../game/trip';
 import { Fleet } from '../vehicles/fleet';
@@ -328,7 +328,7 @@ export class WorldStage {
     if (weather === 'rain') this.sparkle(at);
 
     world.update(eye, this.slow ? 60 : dt ? 5 : 60);
-    world.life.update(drive.distance, shared.uTime.value, weather !== 'rain' && time !== 'night');
+    world.life.update(drive.distance, shared.uTime.value, sky.moment);
     cascades.update(focus, facing, shared.uSun.value);
     this.falling.update(camera, dt);
     sky.update(this.inside);
@@ -401,10 +401,13 @@ export class WorldStage {
     } else {
       const high = view.mode === 'high' ? 1 : 0,
         swing = (1 - smoothstep(view.intro, 0, 1)) * (1 - tall * 0.8),
-        back = lerp(6.7, 13.5, high) + pace * 0.9 - drive.push * 0.045 + Math.max(0, 1.22 - camera.aspect) * 2,
+        back = lerp(chaseBack(spec), 13.5, high) + pace * 0.9 - drive.push * 0.045 + Math.max(0, 1.22 - camera.aspect) * 2,
         behind = forward.clone().applyAxisAngle(UP, -swing * 0.78 - this.swayYaw * 0.6),
         p = mapRoute!.at(drive.distance);
-      camera.position.copy(at).addScaledVector(behind, -back).addScaledVector(right, this.sway - drive.offset);
+      camera.position
+        .copy(at)
+        .addScaledVector(behind, -back)
+        .addScaledVector(right, this.sway - drive.offset);
       // Stay above the carriageway: not inside a barrier, a wall or a hillside.
       const aside = camera.position.clone().sub(at).dot(right) + drive.offset,
         left = p.tunnel > 0 || p.style === 'arterial' ? p.median + 0.36 : -(p.half - 0.52);
@@ -422,7 +425,17 @@ export class WorldStage {
       camera.lookAt(target);
       camera.rotateZ(-this.swayYaw * 0.05 + drive.lean * 0.0016);
       camera.fov = lerp(lerp(50, 47, high) + pace * 11, 40, swing) + tall * 16;
-      if (view.aside && swing > 0.01 && camera.aspect >= 1.2) camera.setViewOffset(camera.aspect, 1, -0.2 * camera.aspect * swing, -0.07 * swing, camera.aspect, 1);
+      // Allow for a hill crest or the moving camera swinging closer at the start.
+      // Bound the projection of the rear contact point to the bottom 84% line.
+      const bumper = at
+        .clone()
+        .addScaledVector(heading, -(spec.size?.long ?? 4.55) / 2)
+        .sub(camera.position);
+      bumper.applyQuaternion(camera.quaternion.clone().invert());
+      const dip = Math.atan2(-bumper.y, -bumper.z) - Math.atan(0.68 * Math.tan((camera.fov * Math.PI) / 360));
+      camera.rotateX(-clamp(dip, 0, 0.22));
+      if (view.aside && swing > 0.01 && camera.aspect >= 1.2)
+        camera.setViewOffset(camera.aspect, 1, -0.2 * camera.aspect * swing, -0.07 * swing, camera.aspect, 1);
       else if (camera.view?.enabled) camera.clearViewOffset();
     }
     if (view.mode === 'hood' && camera.view?.enabled) camera.clearViewOffset();

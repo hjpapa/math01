@@ -54,6 +54,13 @@
       <symbol id="forward" viewBox="0 0 28 24">
         <path stroke="none" fill="currentColor" d="M0 3h6l7 9-7 9H0l7-9zm10 0h6l7 9-7 9h-6l7-9z" />
       </symbol>
+      <symbol id="flag" viewBox="0 0 24 24">
+        <path d="M4 22V4c6-5 10 5 16 0v11c-6 5-10-5-16 0" />
+        <path d="M9 3v6l6 2V5M4 9l5 0v5" stroke-width="1.2" fill="currentColor" />
+      </symbol>
+      <symbol id="cruise" viewBox="0 0 24 24">
+        <path d="M4 19a10 10 0 1 1 16 0H4m8-14v2m-7 4 2 1m5 3 5-6" /><circle cx="12" cy="15" r="1.4"/>
+      </symbol>
       <symbol id="pin" viewBox="0 0 24 24">
         <path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0" />
         <circle cx="12" cy="10" r="2.7" />
@@ -105,7 +112,10 @@
           <p id="trip-title">충주호 선셋 드라이브</p>
           <div class="menu">
             <button id="start" class="primary">
-              <span>드라이브 시작</span><svg><use href="#forward" /></svg>
+              <span>자유 주행</span><svg><use href="#forward" /></svg>
+            </button>
+            <button id="missions" class="secondary" aria-haspopup="dialog">
+              <svg><use href="#flag" /></svg><span>미션 주행</span><span id="mission-count"></span>
             </button>
             <button id="settings" class="secondary" aria-label="환경 설정" title="환경 설정">
               <svg><use href="#cog" /></svg>
@@ -164,9 +174,14 @@
       <section id="hud" aria-label="주행 정보" hidden>
         <div class="location">
           <div>CHUNGJU <b>DRIVE</b></div>
-          <h2 id="section">충주댐 인증센터</h2>
+          <h2 id="section"></h2>
           <span class="road"><span id="road-name"></span><b id="limit" title="제한 속도" hidden>50</b></span>
         </div>
+        <section id="mission-now" aria-label="진행 중인 미션" hidden>
+          <div class="task-heading"><b id="task-index"></b><strong id="task-name"></strong><span id="task-away"></span></div>
+          <div class="task-detail"><span id="task-goal"></span><button id="task-act" hidden></button></div>
+          <i id="task-track"></i>
+        </section>
         <article id="place-card" aria-live="polite" hidden>
           <span class="seal" id="place-seal" aria-hidden="true"></span>
           <div>
@@ -175,6 +190,7 @@
             <p id="place-lead"></p>
             <p id="place-story"></p>
             <button id="sight" hidden><svg aria-hidden="true"><use href="#pin" /></svg><span id="sight-label"></span></button>
+            <button id="visit-back" hidden>주행으로 돌아가기</button>
           </div>
         </article>
         <div id="tour-note" hidden><b>자동 투어</b> <span id="tour-help">방향키를 누르면 직접 운전합니다</span><span id="sound-note" hidden>　화면을 누르면 소리가 켜집니다</span></div>
@@ -211,7 +227,7 @@
             </button>
           </div>
         </div>
-        <div id="hint"><kbd>←</kbd> 앞차 추월　<kbd>H</kbd> 경적　<kbd>C</kbd> 시점　<kbd>T</kbd> 자동 투어　<kbd>P</kbd> 사진　<kbd>ESC</kbd> 일시정지</div>
+        <div id="hint"><kbd>←</kbd> 앞차 추월　<kbd>H</kbd> 경적　<kbd>C</kbd> 시점　<span id="hint-tour"><kbd>T</kbd> 자동 투어　</span><span id="hint-visit" hidden><kbd>F</kbd> 둘러보기　</span><span id="hint-photo"><kbd>P</kbd> 사진　</span><kbd>ESC</kbd> 일시정지</div>
       </section>
       <nav aria-label="게임 제어">
         <button id="sound" class="round" aria-label="음소거" title="음소거">
@@ -241,6 +257,10 @@
       </nav>
       <section id="photo" aria-label="사진 촬영" hidden>
         <div class="frame" id="photo-frame"><i></i><span id="photo-caption"></span></div>
+        <div id="mission-camera" hidden>
+          <button id="mission-frame">차량 구도</button>
+          <button id="mission-snap" class="primary"><svg><use href="#camera" /></svg>미션 사진 찍기</button>
+        </div>
         <div class="photo-bar">
           <div id="films" role="group" aria-label="필름"></div>
           <div class="photo-tools">
@@ -370,7 +390,7 @@
             <summary>지도와 도로 자료</summary>
             <div id="reference-maps">
               <strong id="reference-name"></strong>
-              <span>출발점</span>
+              <span id="reference-type">출발점</span>
               <small id="reference-coordinates"></small>
               <a
                 id="naver-map"
@@ -394,7 +414,8 @@
               >와 Overture Maps의 자료로 만들었습니다. 도로명과 차로 수는 국토교통부 표준노드링크를 참고했습니다.
             </p>
             <p>
-              건물 외관, 간판, 도로 폭과 일부 시설은 게임용으로 다시 그렸습니다. 실제 길 안내에는 사용할 수 없습니다.
+              부지와 상호는 국토교통부 토지특성정보(2026년 5월)와 소상공인시장진흥공단 상가정보(2026년 6월)를 참고했습니다.
+              건물 외관과 간판, 도로 폭과 일부 시설은 추정해 그렸습니다. 실제 길 안내에는 사용할 수 없습니다.
             </p>
             <button id="map-data">이 코스의 가공 지도 데이터 받기</button> ·
             <a class="map-credit" href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener">ODbL 1.0</a> ·
@@ -426,15 +447,60 @@
           </article>
           <div id="nearby"></div>
         </div>
+        <section id="mission-book" hidden>
+          <div class="mission-top">
+            <div role="group" aria-label="미션 거리">
+              <button id="mission-short" aria-pressed="true">짧은 여정</button>
+              <button id="mission-long" aria-pressed="false">긴 여정</button>
+            </div>
+            <span id="mission-tally"></span>
+          </div>
+          <div class="mission-content">
+            <div id="mission-list" role="group" aria-label="코스 선택"></div>
+            <article class="itinerary">
+              <small id="mission-road"></small>
+              <h3 id="mission-title" aria-live="polite"></h3>
+              <ol id="mission-steps"></ol>
+              <div class="mission-meta">
+                <span id="mission-completed"></span>
+                <button id="mission-memory" hidden><svg><use href="#camera" /></svg>내 사진 보기</button>
+              </div>
+              <button class="primary" id="mission-start"><span>미션 시작</span><svg><use href="#forward" /></svg></button>
+            </article>
+          </div>
+          <p class="mission-note">시간 제한은 없습니다. 완주 기록과 미션 사진은 이 기기에 저장됩니다.</p>
+        </section>
+        <section id="district-guide" hidden>
+          <div class="district-view">
+            <canvas id="district-plan" width="810" height="600" aria-label="진행 방향과 주변 시설 위치를 표시한 약도"></canvas>
+            <div class="district-items">
+              <button id="district-here"><svg><use href="#pin" /></svg><span><b id="district-road"></b><small id="district-position"></small></span></button>
+              <div id="district-list"></div>
+              <p id="district-empty" hidden>이 구간은 주변 400m 이내에 등록된 시설이 없습니다.</p>
+            </div>
+          </div>
+          <p id="district-detail" role="status" hidden></p>
+          <div class="district-links">
+            <a id="district-naver" target="_blank" rel="noopener noreferrer">네이버 지도 ↗</a>
+            <a id="district-google" target="_blank" rel="noopener noreferrer">구글 지도 ↗</a>
+            <a id="district-street" target="_blank" rel="noopener noreferrer">스트리트 뷰 ↗</a>
+          </div>
+          <p class="district-note">차나 시설을 선택하고 지도를 열어 위치를 비교해 보세요. 거리 사진은 구간에 따라 없을 수 있습니다.</p>
+          <p class="district-note">게임용 약도 · © OpenStreetMap 기여자, Overture Maps · 건물과 간판의 위치는 실제와 다를 수 있습니다.</p>
+        </section>
         <div id="paused" hidden>
           <button class="primary" id="resume">
             <span>계속 주행</span><svg><use href="#forward" /></svg>
           </button>
+          <button id="mission-retry" hidden>이번 구간 다시 시작</button>
+          <button id="mission-leave" hidden>자유 주행으로 계속</button>
+          <button id="paused-missions">미션 주행</button>
           <button id="jump">코스와 구간 이동</button>
           <button id="paused-guide">명소 도감</button>
           <button id="edit-trip">차량과 날씨 변경</button>
           <button id="share-link">이 풍경 링크 복사</button>
           <button id="reset">도로 위로 복귀</button>
+          <button id="open-district">주변 지도</button>
           <button id="pause-options">환경 설정</button>
           <button id="home">시작 화면으로</button>
         </div>

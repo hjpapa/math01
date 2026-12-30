@@ -4,10 +4,11 @@ import { Traffic, type Density } from './traffic';
 
 const { clamp, damp } = MathUtils;
 
-export type CarKind = 'coupe' | 'hatch' | 'sedan' | 'suv';
+export type CarKind = 'lx3' | 'ioniq6' | 'coupe' | 'hatch' | 'sedan' | 'suv';
 
 export interface CarSpec {
   name: string;
+  size?: { long: number; wide: number };
   note: string;
   /** km/h. */
   top: number;
@@ -23,6 +24,30 @@ export interface CarSpec {
 }
 
 export const CARS: Record<CarKind, CarSpec> = {
+  lx3: {
+    name: '팰리세이드 LX3',
+    note: '높은 시야와 여유로운 순항',
+    top: 170,
+    power: 0.79,
+    turn: 0.74,
+    voice: 0.72,
+    hood: 1.61,
+    lift: 0.49,
+    soft: 1.31,
+    size: { long: 5.06, wide: 1.98 },
+  },
+  ioniq6: {
+    name: '아이오닉 6',
+    note: '조용한 가속과 회생 제동',
+    top: 185,
+    power: 1.06,
+    turn: 0.98,
+    voice: 1,
+    hood: 1.24,
+    lift: 0.1,
+    soft: 0.83,
+    size: { long: 4.855, wide: 1.88 },
+  },
   coupe: { name: '스포츠 쿠페', note: '시원한 가속과 날렵한 코너링', top: 180, power: 1, turn: 1, voice: 1, hood: 1.19, lift: 0, soft: 0.7 },
   hatch: { name: '해치백', note: '짧은 차체와 가벼운 핸들링', top: 165, power: 0.91, turn: 1.16, voice: 1.24, hood: 1.3, lift: 0.14, soft: 1 },
   sedan: { name: '세단', note: '부드러운 출발과 안정적인 순항', top: 175, power: 0.84, turn: 0.88, voice: 0.89, hood: 1.28, lift: 0.12, soft: 1.1 },
@@ -37,6 +62,9 @@ export interface Input {
   /** Analogue steering from a gamepad, −1 … 1. */
   steer?: number;
 }
+
+/** The same rear clearance in both renderers, including a little space for high rooflines. */
+export const chaseBack = (car: CarSpec) => 6.95 + car.lift * 2.55 + (car.size ? (car.size.long - 4.35) * 0.65 : 0);
 
 const LANE_CENTER = 1.54,
   LOOP_LIMIT = 4.48,
@@ -81,7 +109,8 @@ export class Drive {
     public model: CarKind = 'coupe',
     density: Density = 'light',
   ) {
-    this.traffic = new Traffic(routeLength, density, mapRoute);
+    this.traffic = new Traffic(routeLength, density, mapRoute, CARS[model].size);
+    if (model === 'ioniq6') this.rpm = 0;
     if (mapRoute) this.offset = innerLane(mapRoute.at(0));
   }
 
@@ -95,7 +124,7 @@ export class Drive {
     this.speed = this.yaw = this.steer = this.gear = this.pitch = this.roll = this.pitchRate = this.rollRate = 0;
     this.push = this.lean = this.throttle = this.signal = 0;
     this.offset = mapRoute ? innerLane(mapRoute.at(this.distance)) : LANE_CENTER;
-    this.rpm = IDLE;
+    this.rpm = this.model === 'ioniq6' ? 0 : IDLE;
     this.braking = false;
     this.impactRecovery = this.reverseWait = this.shifting = this.jolt = 0;
   }
@@ -133,9 +162,11 @@ export class Drive {
       }
     } else {
       // Rolling and air resistance, engine braking, and the slope of the road.
-      const drag = 0.85 + pace * 0.03 + pace * pace * 7e-4,
+      const regen = this.model === 'ioniq6' && before > 0 ? Math.min(0.96, pace * 0.28) : 0;
+      const drag = regen + 0.85 + pace * 0.03 + pace * pace * 7e-4,
         slope = pace > 0.4 ? grade * 7 * Math.sign(before) : 0;
       this.speed = Math.sign(before) * Math.max(0, pace - (drag + slope) * dt);
+      if (regen > 0.5 && drag + slope > 1.3) this.braking = true;
     }
 
     // Bends are taken no faster than the tyres hold. Cars ahead are the driver's own business.
@@ -203,6 +234,12 @@ export class Drive {
     this.roll += this.rollRate * dt;
 
     const kmh = this.speed * 3.6;
+    if (this.model === 'ioniq6') {
+      // Single-speed reduction gear. The instrument arc represents motor speed.
+      this.gear = kmh < -0.4 ? -1 : kmh > 0.4 ? 1 : 0;
+      this.rpm = damp(this.rpm, (Math.abs(kmh) / top) * REDLINE, 12, dt);
+      return;
+    }
     if (kmh < -0.4) this.gear = -1;
     else if (kmh < 0.4) this.gear = 0;
     else {

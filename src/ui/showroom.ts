@@ -119,18 +119,22 @@ export async function createShowroom(container: HTMLElement) {
       const key = [trip.season, trip.time, trip.weather].join();
       if (key !== lit && !busy) {
         busy = true;
-        for (let k = key; k !== lit; ) {
-          const { time, weather } = trip;
-          await sky.set(trip, [0.08, 0.08, 0.075]);
-          lit = k;
-          k = [trip.season, trip.time, trip.weather].join();
-          cascades.set(sky.light.color, sky.light.intensity);
-          shared.uWeather.value.set(weather === 'rain' ? 1 : 0, weather === 'snow' ? 0.85 : 0, 1, 0);
-          shared.uLamp.value.setScalar(0);
-          fleet.setLight(time === 'night', sky.exposure);
-          falling.set(weather === 'rain' || weather === 'snow' ? weather : undefined);
+        try {
+          for (let k = key; k !== lit;) {
+            const { time, weather } = trip;
+            await sky.set(trip, [0.08, 0.08, 0.075]);
+            if (!trip) return;
+            lit = k;
+            k = [trip.season, trip.time, trip.weather].join();
+            cascades.set(sky.light.color, sky.light.intensity);
+            shared.uWeather.value.set(weather === 'rain' ? 1 : 0, weather === 'snow' ? 0.85 : 0, 1, 0);
+            shared.uLamp.value.setScalar(0);
+            fleet.setLight(time === 'night', sky.exposure);
+            falling.set(weather === 'rain' || weather === 'snow' ? weather : undefined);
+          }
+        } finally {
+          busy = false;
         }
-        busy = false;
       }
       cancelAnimationFrame(frame);
       draw();

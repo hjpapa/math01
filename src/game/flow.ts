@@ -116,6 +116,7 @@ export class Flow {
   constructor(
     private map: MapRoute,
     private vehicles: Vehicle[],
+    private own = OWN,
   ) {}
 
   private random() {
@@ -212,7 +213,7 @@ export class Flow {
       };
     for (const o of this.vehicles)
       if (o !== v && o.direction === d && clash((o.distance - v.distance) * d, o.lane === lane ? at : o.offset * d, o.speed, o.long, o.wide)) return false;
-    return !(d > 0 && clash(me.distance - v.distance, me.offset, me.speed, OWN.long, OWN.wide));
+    return !(d > 0 && clash(me.distance - v.distance, me.offset, me.speed, this.own.long, this.own.wide));
   }
 
   private move(v: Vehicle, me: Me, dt: number, dread: number) {
@@ -223,8 +224,8 @@ export class Flow {
       mine = me.offset * d,
       /** Metres from here to the player along this vehicle's own way. */
       front = -d * v.gap,
-      reach = (OWN.long + v.long) / 2,
-      girth = (OWN.wide + v.wide) / 2,
+      reach = (this.own.long + v.long) / 2,
+      girth = (this.own.wide + v.wide) / 2,
       edge = p.half - v.wide / 2 - 0.14,
       closing = v.speed - d * me.speed,
       bend = (d > 0 ? map.cornerSpeed : map.cornerBack)[map.index(v.distance + d * (6 + v.speed * 0.8))] * 0.82,
@@ -414,8 +415,8 @@ export class Flow {
   /** Keep bodies apart. Returns the force of a bump in m/s. */
   private touch(v: Vehicle, me: Me, p: Profile, dt: number) {
     const gap = v.distance - me.distance,
-      reach = (OWN.long + v.long) / 2,
-      girth = (OWN.wide + v.wide) / 2 + 0.04,
+      reach = (this.own.long + v.long) / 2,
+      girth = (this.own.wide + v.wide) / 2 + 0.04,
       aside = me.offset - v.offset;
     if (Math.abs(gap) >= reach || Math.abs(aside) >= girth) return 0;
     const d = v.direction,
@@ -472,7 +473,7 @@ export class Flow {
   }
 
   private meeting(v: Vehicle, me: Me) {
-    return Math.max(0, v.gap - (OWN.long + v.long) / 2) / Math.max(3, me.speed + v.speed);
+    return Math.max(0, v.gap - (this.own.long + v.long) / 2) / Math.max(3, me.speed + v.speed);
   }
 
   /** What the paint, the edges and the cars around leave to the driver. */
@@ -482,8 +483,8 @@ export class Flow {
       soon = map.at(me.distance + pace * 1.8),
       own = nearestLane(soon.lanes < p.lanes ? soon : p, Math.max(me.offset, innerLane(p))),
       open = map.open[map.index(me.distance)],
-      line = p.median + OWN.wide / 2 + 0.2,
-      aside = OWN.wide / 2 + 0.21;
+      line = p.median + this.own.wide / 2 + 0.2,
+      aside = this.own.wide / 2 + 0.21;
     // The kerb comes closer where the road narrows: drift in ahead of it.
     let edge = p.half - aside;
     for (let k = 0.4; k <= 2; k += 0.4) edge = Math.min(edge, map.at(me.distance + me.speed * k).half - aside + k * 2);
@@ -494,8 +495,8 @@ export class Flow {
       most = Infinity,
       headOn = false;
     for (const v of this.vehicles) {
-      const reach = (OWN.long + v.long) / 2,
-        girth = (OWN.wide + v.wide) / 2,
+      const reach = (this.own.long + v.long) / 2,
+        girth = (this.own.wide + v.wide) / 2,
         now = me.offset - v.offset;
       if (v.direction < 0) {
         if (v.gap > -reach && this.meeting(v, me) < 1.75) {
@@ -547,20 +548,20 @@ export class Flow {
     if (!this.out && wish < 0 && rest > 4.5 && me.offset < own - (keepsTo && time > 3.8 ? 0.22 : 1.45)) this.out = true;
     if (this.out && ((wish > 0 && me.offset > own - 1.5) || me.offset > own - 0.25) && wish >= 0) this.out = false;
     if (this.out && wish === 0 && !keepsTo) this.out = false;
-    const beside = keepsTo && keepsTo.gap < (OWN.long + keepsTo.long) / 2 + 2;
+    const beside = keepsTo && keepsTo.gap < (this.own.long + keepsTo.long) / 2 + 2;
     if (this.out && wish === 0 && !beside && (time < 3.4 || rest < 4)) this.out = false;
 
     if (this.out) {
       const v = keepsTo;
-      g.lane = v ? Math.max(-innerLane(p), v.offset - (OWN.wide + v.wide) / 2 - 0.85) : -innerLane(p);
+      g.lane = v ? Math.max(-innerLane(p), v.offset - (this.own.wide + v.wide) / 2 - 0.85) : -innerLane(p);
       g.haste = 1.9;
       if (me.offset > g.lane + 0.5) g.signal = -1;
     } else {
       // Slip past a car that has moved over; come back to our own side.
-      const near = keepsTo && keepsTo.gap - (OWN.long + keepsTo.long) / 2 < 8 + Math.max(0, me.speed - keepsTo.speed) * 1.8;
+      const near = keepsTo && keepsTo.gap - (this.own.long + keepsTo.long) / 2 < 8 + Math.max(0, me.speed - keepsTo.speed) * 1.8;
       if (keepsTo && (beside || (near && keepsTo.yields > 0))) {
         const side = beside ? keepsTo.offset : Math.max(keepsTo.offset, p.half - keepsTo.wide / 2 - 0.2);
-        g.lane = Math.min(own, side - (OWN.wide + keepsTo.wide) / 2 - 0.5);
+        g.lane = Math.min(own, side - (this.own.wide + keepsTo.wide) / 2 - 0.5);
         g.haste = 1.5;
       }
       if (me.offset < own - 0.6) {
@@ -575,11 +576,11 @@ export class Flow {
   reflex(me: Me) {
     let limit = Infinity;
     for (const v of this.vehicles) {
-      const room = v.gap - (OWN.long + v.long) / 2,
+      const room = v.gap - (this.own.long + v.long) / 2,
         closing = me.speed - v.direction * v.speed;
       if (v.gap < 0 || room > 150 || closing < 0.5) continue;
       const time = Math.max(0, room) / closing,
-        girth = (OWN.wide + v.wide) / 2 + 0.06,
+        girth = (this.own.wide + v.wide) / 2 + 0.06,
         now = me.offset - v.offset,
         then = clamp(me.offset + me.speed * Math.sin(me.yaw) * Math.min(time, 1), this.left, this.right) - v.offset - v.direction * v.drift * Math.min(time, 1);
       if (Math.abs(now) > girth || Math.abs(then) > girth) continue;
@@ -602,8 +603,8 @@ export class Flow {
   limitSpeed(me: Me) {
     let limit = Infinity;
     for (const v of this.vehicles) {
-      if (v.direction < 0 || v.gap < 0 || v.gap > 180 || Math.abs(me.offset - v.offset) > (OWN.wide + v.wide) / 2 + 0.3) continue;
-      const space = v.gap - (OWN.long + v.long) / 2 - 5;
+      if (v.direction < 0 || v.gap < 0 || v.gap > 180 || Math.abs(me.offset - v.offset) > (this.own.wide + v.wide) / 2 + 0.3) continue;
+      const space = v.gap - (this.own.long + v.long) / 2 - 5;
       limit = Math.min(limit, Math.max(0, v.speed + Math.min(0.63 * space, Math.sqrt(Math.max(0, space) * 10))));
     }
     return limit;
@@ -612,8 +613,8 @@ export class Flow {
   reverseSpeed(me: Me) {
     let limit = 10;
     for (const v of this.vehicles)
-      if (v.direction > 0 && v.gap < 0 && v.gap >= -48 && Math.abs(me.offset - v.offset) <= (OWN.wide + v.wide) / 2 + 0.3)
-        limit = Math.min(limit, Math.max(0, (-v.gap - (OWN.long + v.long) / 2 - 1.5) * 0.5));
+      if (v.direction > 0 && v.gap < 0 && v.gap >= -48 && Math.abs(me.offset - v.offset) <= (this.own.wide + v.wide) / 2 + 0.3)
+        limit = Math.min(limit, Math.max(0, (-v.gap - (this.own.long + v.long) / 2 - 1.5) * 0.5));
     return limit;
   }
 

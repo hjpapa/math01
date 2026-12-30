@@ -494,6 +494,7 @@ export class Terrain {
       this.features,
       route,
       near,
+      this.ground.gardens,
       tile.x,
       tile.z,
       tile.gap < 40 ? this.quality.paint : 256,

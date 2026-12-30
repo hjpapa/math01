@@ -4,7 +4,7 @@ import { compact } from '../vehicles/compact';
 import { vehicleMaterial } from '../vehicles/finish';
 import type { Ground } from './ground';
 import { TILE, type TileIndex } from './paint';
-import type { House, Lane, Patch } from './pack';
+import type { House, Lane } from './pack';
 
 interface Spot {
   x: number;
@@ -90,11 +90,16 @@ export class ParkedCars {
       free = (x: number, z: number) => !houses.some((h) => Math.hypot(h.x - x, h.z - z) < h.radius + 2 && inside(h.ring, x, z)),
       add = (x: number, z: number, angle: number) => {
         const near = this.ground.passes(x, z)[0];
-        if (near && near.out < 3.4) return;
+        if (near && near.out < 5.7) return;
+        const dx = 2.2 * Math.sin(angle),
+          dz = 2.2 * Math.cos(angle);
+        if (!free(x - dx, z - dz) || !free(x + dx, z + dz) || this.ground.shore(x, z) < 4) return;
+        if (Math.abs(this.ground.height(x - dx, z - dz) - this.ground.height(x + dx, z + dz)) > 0.38) return;
         list!.push({ x, y: this.ground.height(x, z, false), z, angle, tone: TONES[Math.floor(hash2(x * 7, z * 3) * TONES.length)], shape: Math.floor(hash2(z * 5, x * 9) * 3) });
       };
-    for (const p of this.index.at(this.index.patches, x0 + 1, z0 + 1) as Patch[]) {
-      if (p.kind !== 0) continue;
+    const surveyed = this.index.at(this.index.patches, x0 + 1, z0 + 1).filter((p) => p.kind === 0);
+    const parking = this.index.at(this.index.lots, x0 + 1, z0 + 1).filter((p) => p.use === 'parking');
+    for (const p of [...surveyed, ...parking]) {
       const { ux, uz, cx: mx, cz: mz, reach } = bays(p.ring),
         busy = 0.35 + 0.5 * hash2(mx, mz);
       for (let row = -reach + 3; row < reach; row += 16)
@@ -103,6 +108,7 @@ export class ParkedCars {
             z = mz + uz * (s + 1.25) + ux * (row + 2.5);
           if (!mine(x, z) || hash2(x * 3, z * 3) > busy || !inside(p.ring, x, z)) continue;
           if (!inside(p.ring, x - uz * 2.6, z + ux * 2.6) || !inside(p.ring, x + uz * 2.6, z - ux * 2.6) || !free(x, z)) continue;
+          if ('use' in p && surveyed.some((s) => inside(s.ring, x, z))) continue;
           add(x, z, Math.atan2(uz, -ux) + (hash2(z, x) > 0.5 ? Math.PI : 0));
         }
     }

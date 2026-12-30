@@ -12,6 +12,7 @@ import {
 import { clamp, hash2 } from '../engine/noise';
 import type { Quality } from '../engine/quality';
 import { shade } from '../engine/shading';
+import { ShopSigns, PRINT, type Wall as Edge } from './frontage';
 import type { Ground } from './ground';
 import { HouseKind, type House } from './pack';
 import { TILE, type TileIndex } from './paint';
@@ -151,14 +152,17 @@ export class FacadeMaterial {
   readonly material: MeshStandardMaterial;
   private night = { value: new Vector3(0, 0, 0) };
 
-  constructor([colour, relief]: [DataArrayTexture, DataArrayTexture]) {
+  constructor(
+    [colour, relief]: [DataArrayTexture, DataArrayTexture],
+    readonly signs: ShopSigns,
+  ) {
     const m = new MeshStandardMaterial({ roughness: 0.86 });
     Object.assign(m, { defines: { STANDARD: '', USE_UV: '' } });
     this.material = shade(m, {
       id: 'facade',
       porous: 0.35,
       outdoors: true,
-      uniforms: { uFacade: { value: colour }, uRelief: { value: relief }, uNight: this.night },
+      uniforms: { uFacade: { value: colour }, uRelief: { value: relief }, uNight: this.night, uPrint: { value: signs.texture } },
       vertex: (s) =>
         s
           .replace('#include <common>', '#include <common>\nattribute vec4 aTint;\nattribute vec4 aSkin;\nvarying vec3 vTint;\nflat varying vec3 vSkin;')
@@ -167,7 +171,7 @@ export class FacadeMaterial {
         s
           .replace(
             'float skyOpen',
-            `varying vec3 vTint;\nflat varying vec3 vSkin;\nuniform highp sampler2DArray uFacade;\nuniform highp sampler2DArray uRelief;\nuniform vec3 uNight;
+            `varying vec3 vTint;\nflat varying vec3 vSkin;\nuniform highp sampler2DArray uFacade;\nuniform highp sampler2DArray uRelief;\nuniform vec3 uNight; uniform sampler2D uPrint;
             float dice(vec2 p){ return fract(sin(dot(p,vec2(41.3,289.1)))*27183.17); }
             float glass = 0., lampOn = 0.;\nvec3 relief = vec3(0.,0.,1.), signLight = vec3(0.);\nfloat skyOpen`,
           )
@@ -175,6 +179,11 @@ export class FacadeMaterial {
             '#include <map_fragment>',
             /* glsl */ `
             {
+              if (vSkin.x >= ${PRINT}.0) {
+                vec3 panel = texture2D(uPrint, vUv).rgb;
+                diffuseColor.rgb = panel;
+                signLight = panel * (.09 + uNight.z * 1.65) * vSkin.z;
+              } else {
               vec2 cell = floor(vUv), q = fract(vUv);
               q.y = 1.-q.y;
               float seed = vSkin.z, d = dice(cell+seed*3.7);
@@ -193,6 +202,7 @@ export class FacadeMaterial {
               float lit = step(dice(cell*1.7+seed+3.),uNight.x);
               vec3 warm = mix(vec3(1.,.72,.42),vec3(.86,.93,1.),step(.78,dice(cell+seed*9.1)));
               signLight = glass*lit*warm*(.35+2.4*c)*uNight.y+glow*c*uNight.z;
+              }
             }`,
           )
           .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(roughness,.07,glass);')
@@ -244,17 +254,8 @@ const TRIMS: RGB[] = [
   [0.62, 0.42, 0.3],
 ];
 
-interface Edge {
-  a: Vector2;
-  b: Vector2;
-  length: number;
-  /** Outward normal. */
-  nx: number;
-  nz: number;
-}
-
 /** Turn one surveyed outline into a building that suits its use. */
-export function raise(m: Masonry, h: House, ground: Ground, detailed: boolean) {
+export function raise(m: Masonry, h: House, ground: Ground, detailed: boolean, signs?: ShopSigns) {
   const n = h.ring.length / 2,
     pts = Array.from({ length: n }, (_, i) => new Vector2(h.ring[2 * i], h.ring[2 * i + 1]));
   // Walk every outline the same way round, so each edge runs left to right seen from outside.
@@ -371,6 +372,14 @@ export function raise(m: Masonry, h: House, ground: Ground, detailed: boolean) {
   const top = floor + h.height,
     paint = PAINTS[Math.floor(dice(9) * PAINTS.length)];
 
+  const street = h.frontage && signs?.wall(h, edges);
+  if (street && signs.forecourt(m, h, street, floor)) return;
+  if (street) signs.frontage(m, h, street, floor, h.height, detailed);
+  if (signs && h.label && h.kind !== HouseKind.Apartment) {
+    const w = Math.min(15, longest.length * 0.85);
+    signs.panel(m, longest, h.label, longest.length / 2, top - Math.min(2.5, w * 0.22), w, Math.min(2.2, w * 0.2));
+  }
+
   switch (h.kind) {
     case HouseKind.Apartment: {
       const storeys = Math.max(2, Math.round(h.height / 2.85)),
@@ -384,11 +393,15 @@ export function raise(m: Masonry, h: House, ground: Ground, detailed: boolean) {
         y3 = floor + storeys * 2.85;
       plinth(trim);
       for (const e of edges) {
-        const long = e.length > 11,
+        const long = e.length > (h.label ? Math.min(16, longest.length * 0.75) : 11),
           sunny = e.nz > 0.25 || (Math.abs(e.nz) <= 0.25 && e.nx > 0);
         if (e.length < 1.2) {
           wall(e, floor, y3, Skin.Plaster, 1, e.length / 4, 4, body);
           continue;
+        }
+        if (h.label && e.length >= 7 && !long && storeys >= 7 && signs) {
+          const span = Math.min(11, e.length * 0.9);
+          signs.panel(m, e, h.label, e.length / 2, y3 - 5.6, span, span * 0.24, 0.11, true);
         }
         if (long && sunny) {
           const bays = round(e.length, 4.1);
@@ -404,7 +417,7 @@ export function raise(m: Masonry, h: House, ground: Ground, detailed: boolean) {
           // Gable end with the block number painted large.
           wall(e, floor, y1, Skin.Plaster, 1, 1, 1, trim);
           wall(e, y1, y3, Skin.Plaster, 1, 1, storeys / 4, body);
-          if (e.length > 7.5 && storeys > 7) {
+          if (!h.label && e.length > 7.5 && storeys > 7) {
             const s = Math.min(e.length * 0.72, 8.5),
               cx = (e.a.x + e.b.x) / 2 + e.nx * 0.06,
               cz = (e.a.y + e.b.y) / 2 + e.nz * 0.06,
@@ -422,6 +435,31 @@ export function raise(m: Masonry, h: House, ground: Ground, detailed: boolean) {
               body,
               seed,
             );
+          }
+        }
+      }
+      if (h.label && detailed && storeys >= 10) {
+        // Framed elevations, full height stair cores and a darker ground-level arcade.
+        for (const e of edges) {
+          if (e.length < 13) continue;
+          const angle = Math.atan2(e.nx, e.nz);
+          const span = Math.max(1, Math.round(e.length / 12));
+          for (let k = 0; k <= span; k++) {
+            const u = 0.37 + ((e.length - 0.74) * k) / span;
+            m.box(
+              e.a.x + u * e.nz + e.nx * 0.16,
+              y1,
+              e.a.y - u * e.nx + e.nz * 0.16,
+              k === 0 || k === span ? 0.63 : 0.34,
+              y3 - y1 + 0.6,
+              0.54,
+              angle,
+              [0.74, 0.74, 0.71],
+            );
+          }
+          if (e.length > 20) {
+            m.box((e.a.x + e.b.x) / 2 + e.nx * 0.44, y1 - 0.65, (e.a.y + e.b.y) / 2 + e.nz * 0.44, e.length, 0.52, 1.1, angle, trim);
+            m.box((e.a.x + e.b.x) / 2 + e.nx * 0.23, y2, (e.a.y + e.b.y) / 2 + e.nz * 0.23, e.length, 0.45, 0.66, angle, trim);
           }
         }
       }
@@ -487,21 +525,34 @@ export function raise(m: Masonry, h: House, ground: Ground, detailed: boolean) {
         skin = office ? (dice(16) > 0.5 ? Skin.Office + 1 : Skin.Office) : h.kind === HouseKind.Hotel ? (dice(16) > 0.5 ? Skin.Villa + 3 : Skin.Villa + 1) : dice(16) > 0.5 ? Skin.Villa + Math.floor(dice(17) * 4) : Skin.House;
       plinth([0.42, 0.41, 0.39]);
       for (const e of edges) {
-        const front = e.length > 5.2 && (e.length > longest.length * 0.55 || dice(30 + Math.round(e.nx * 3)) > 0.6);
+        const front = e === street || (e.length > 5.2 && (e.length > longest.length * 0.55 || dice(30 + Math.round(e.nx * 3)) > 0.6));
         if (e.length < 1.6) {
           wall(e, floor, top, Skin.Plaster, 1, 0.4, storeys, paint);
           continue;
         }
-        if (shop && front) wall(e, floor, y1, Skin.Front, 8, round(e.length, 5.4), 1, WHITE);
-        else wall(e, floor, y1, front ? Skin.Lobby : Skin.Plaster, 1, round(e.length, front ? 7 : 5), 1, front ? WHITE : paint);
+        if (shop && front && street === e && h.frontage.tenants.some((t) => t[2] === 1)) {
+          // Draw only the glass and threshold from the old texture, omitting its fictional shop name.
+          const units = h.frontage.tenants.filter((t) => t[2] === 1).length;
+          m.quad(
+            [e.a.x, floor, e.a.y],
+            [e.b.x, floor, e.b.y],
+            [e.b.x, y1, e.b.y],
+            [e.a.x, y1, e.a.y],
+            [0, 0.015, units, 0.702],
+            Skin.Front,
+            8,
+            WHITE,
+            seed,
+          );
+        } else wall(e, floor, y1, front ? Skin.Lobby : Skin.Plaster, 1, round(e.length, front ? 7 : 5), 1, front ? WHITE : paint);
         if (top - y1 > 1.5) {
           const up = Math.max(1, storeys - 1);
-          if (shop && front && detailed) wall(e, y1, top, Skin.Upstairs, 4, round(e.length, 5), up, WHITE, 1);
+          if (shop && front) wall(e, y1, top, Skin.Office, 2, round(e.length, 4), up, WHITE, 1);
           else wall(e, y1, top, skin, 1, round(e.length, office ? 3.4 : 3.8), up, office || skin >= Skin.Villa && skin < Skin.Villa + 4 ? WHITE : paint, 1);
         }
       }
       flat(top, office ? [0.55, 0.56, 0.55] : paint);
-      if (h.kind === HouseKind.Hotel) {
+      if (h.kind === HouseKind.Hotel && !street) {
         const s = Math.min(9, longest.length * 0.6);
         m.box(h.x, top + 1, h.z, s, 2.6, 0.5, angle, [0.62, 0.16, 0.1]);
       }
@@ -603,7 +654,11 @@ export class Town {
     for (const h of this.index.at(this.index.houses, x + 1, z + 1)) {
       // A house belongs to the tile that holds its centre.
       if (Math.floor(h.x / TILE) !== cx || Math.floor(h.z / TILE) !== cz) continue;
-      raise(m, h, this.ground, gap < 700);
+      raise(m, h, this.ground, gap < 700 || !!h.frontage, this.facade.signs);
+    }
+    for (const [u, v, bearing, , label] of this.ground.gardens) {
+      if (!label || Math.floor(u / TILE) !== cx || Math.floor(v / TILE) !== cz) continue;
+      this.facade.signs.estate(m, u, v, this.ground.height(u, v), bearing, label);
     }
     if (!m.i.length) return null;
     const mesh = new Mesh(m.geometry(x, z), this.facade.material);

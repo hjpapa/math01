@@ -101,7 +101,7 @@ async function stage() {
       v.fleet.flush();
     };
     parts.local = () => v.local.update(eye, ahead);
-    parts.life = () => w.life.update(drive.distance, performance.now() / 1000, true);
+    parts.life = () => w.life.update(drive.distance, performance.now() / 1000, trip);
     parts.parked = () => w.parked.update(eye);
     parts.marks = () => {
       w.landmarks.update(eye);

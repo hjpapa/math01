@@ -76,7 +76,8 @@ export class SignSheet {
     const n = this.cells.size,
       x = (n % 5) * CELL_W + 4,
       y = Math.floor(n / 5) * CELL_H + 4;
-    if (y + CELL_H > SIZE) return this.cells.values().next().value!;
+    // An exhausted sheet must never substitute the name of an unrelated place.
+    if (y + CELL_H > SIZE) return [0, 0, 0, 0];
     const { g } = this;
     g.save();
     g.translate(x, y);
@@ -111,13 +112,7 @@ export class SignSheet {
         g.save();
         g.translate(50, 56);
         if (turn < 0) g.scale(-1, 1);
-        g.fill(
-          new Path2D(
-            turn
-              ? 'M-19 36 V-12 Q-19 -20 -10 -20 H8 V-34 L36 -12 L8 10 V-4 H-3 V36 Z'
-              : 'M0 -40 L26 -8 H8 V38 H-8 V-8 H-26 Z',
-          ),
-        );
+        g.fill(new Path2D(turn ? 'M-19 36 V-12 Q-19 -20 -10 -20 H8 V-34 L36 -12 L8 10 V-4 H-3 V36 Z' : 'M0 -40 L26 -8 H8 V38 H-8 V-8 H-26 Z'));
         g.restore();
       }
       g.font = `750 48px ${KO_FONT}`;
@@ -140,6 +135,70 @@ export class SignSheet {
       g.fillStyle = '#f6f1e4';
       g.font = `750 56px ${KO_FONT}`;
       g.fillText(name, 200, 59, 364);
+    });
+  }
+
+  civic(name: string, kind: 'library' | 'school' | 'spa') {
+    return this.cell('civic:' + kind + name, (g) => {
+      const spa = kind === 'spa',
+        library = kind === 'library';
+      g.fillStyle = spa ? '#513427' : library ? '#f7f3ec' : '#124966';
+      g.fillRect(0, 0, 400, 112);
+      const accent = spa ? '#edc484' : library ? '#137f8b' : '#95d7dc';
+      g.fillStyle = accent;
+      g.fillRect(0, 106, 400, 6);
+      if (library) {
+        for (const side of [-1, 1]) {
+          g.fillStyle = side < 0 ? '#008d9a' : '#f3aa41';
+          g.beginPath();
+          g.moveTo(46, 37);
+          g.lineTo(46 + side * 29, 24);
+          g.lineTo(46 + side * 29, 70);
+          g.lineTo(46, 82);
+          g.fill();
+        }
+      } else if (spa) {
+        g.strokeStyle = accent;
+        g.lineWidth = 4;
+        g.beginPath();
+        for (const x of [30, 46, 62]) {
+          g.moveTo(x, 66);
+          g.bezierCurveTo(x + 14, 52, x - 11, 46, x, 27);
+        }
+        g.moveTo(16, 68);
+        g.quadraticCurveTo(46, 94, 76, 68);
+        g.stroke();
+      }
+      const x = spa || library ? 235 : 200;
+      g.fillStyle = library ? '#163d4b' : '#fbf8ee';
+      g.font = '800 ' + (library ? 54 : 48) + 'px ' + KO_FONT;
+      g.fillText(name, x, library || spa ? 43 : 54, library || spa ? 296 : 374);
+      if (library || spa) {
+        g.font = '650 17px ' + KO_FONT;
+        g.fillStyle = accent;
+        g.fillText(library ? 'SEOCHUNGJU  LIBRARY' : 'SUANBO  HOT  SPRINGS', x, 83, 276);
+      }
+    });
+  }
+
+  schoolZone() {
+    return this.cell('school-zone', (g) => {
+      g.fillStyle = '#ffcc14';
+      g.fillRect(0, 0, 400, 112);
+      g.beginPath();
+      g.arc(57, 56, 42, 0, 2 * Math.PI);
+      g.fillStyle = '#fff';
+      g.fill();
+      g.strokeStyle = '#d22021';
+      g.lineWidth = 9;
+      g.stroke();
+      g.fillStyle = '#182330';
+      g.font = '850 48px ' + KO_FONT;
+      g.fillText('30', 57, 59);
+      g.font = '850 42px ' + KO_FONT;
+      g.fillText('어린이 보호구역', 248, 42, 273);
+      g.font = '800 24px ' + KO_FONT;
+      g.fillText('천 천 히　 SCHOOL ZONE', 248, 85, 256);
     });
   }
 

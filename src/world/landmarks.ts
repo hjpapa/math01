@@ -26,6 +26,7 @@ import type { SignSheet } from './signs';
 import { Soup, scaled, type P3 } from './soup';
 import { raise, Skin, type FacadeMaterial } from './town';
 import { Site, Works } from './works';
+import { library, hotel, school } from './civic';
 
 const GRANITE = 0xb5ab9c,
   CONCRETE = 0xa9a79f;
@@ -106,7 +107,10 @@ export class Landmarks {
     else if (kind === 'factory' && name.includes('발전소')) this.powerHouse(works, s, w, d, h);
     else if (kind === 'boathouse') this.boathouse(works, s, w, d, h);
     else if (kind === 'stop') this.booth(works, s, w, d);
-    else if (simple[kind] !== undefined || kind === 'factory') {
+    else if (kind === 'library') {
+      library(works, s, w, d, h, this.sheet, name);
+      for (let i = 0; i < 4; i++) this.bicycle(works, s.sub(-7.9 - i * 0.75, 0.01, d / 2 + 5.8, 0.36), [0x218276, 0x435d8c, 0xe09335, 0xac4633][i]);
+    } else if (simple[kind] !== undefined || kind === 'factory') {
       const ring = new Float32Array([-1, -1, 1, -1, 1, 1, -1, 1].map((v, i) => (i % 2 ? 0 : 0) + v)),
         out = new Float32Array(8);
       for (let i = 0; i < 4; i++) {
@@ -114,9 +118,21 @@ export class Landmarks {
         out[2 * i] = p[0];
         out[2 * i + 1] = p[2];
       }
-      const house: House = { kind: simple[kind] ?? HouseKind.Factory, height: h, tone: [0.3, 0.3, 0.3], label: name, ring: out, x: s.x, z: s.z, radius: Math.hypot(w, d) / 2 } as House;
+      const house: House = {
+        kind: simple[kind] ?? HouseKind.Factory,
+        height: h,
+        tone: [0.3, 0.3, 0.3],
+        label: name,
+        ring: out,
+        x: s.x,
+        z: s.z,
+        radius: Math.hypot(w, d) / 2,
+      } as House;
       raise(works.walls, house, this.ground, true);
-      if (h > 6 && kind !== 'house') works.board(s.sub(0, h + 1.3, d / 2), Math.min(w * 0.7, 11), Math.min(w * 0.7, 11) * 0.28, 0, this.sheet.board(name), false);
+      if (kind === 'school' && name.endsWith('학교')) school(works, s, w, d, h, this.sheet, name);
+      else if (kind === 'hotel') hotel(works, s, w, d, h, this.sheet, name);
+      else if (h > 6 && kind !== 'house')
+        works.board(s.sub(0, h + 1.3, d / 2), Math.min(w * 0.7, 11), Math.min(w * 0.7, 11) * 0.28, 0, this.sheet.board(name), false);
     }
     this.put(works, s.x, s.z, 2600, Math.max(w, d) / 2 + 5);
   }

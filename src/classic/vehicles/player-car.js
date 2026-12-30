@@ -20,6 +20,8 @@ import {
   TubeGeometry,
   Vector3,
 } from 'three';
+import { modernCar } from '../../vehicles/modern';
+import { SURFACES } from '../../vehicles/finish';
 import { SIDES, TAU } from '../../lib/consts.js';
 import { mergeGeometries } from '../../lib/geometry.js';
 
@@ -176,7 +178,51 @@ export const ROOFLINES = {
   ],
 };
 
+// The original short loops use a different lighting rig. Share the new bodies and wheels.
+function modernPlayer(kind, paint) {
+  const model = modernCar(kind === 'lx3', 0.73);
+  const group = new Group(), parts = new Map();
+  function attach(parent, collection) {
+    for (const [key, geometry] of collection) {
+      const { tone, look } = SURFACES[key];
+      if (!parts.has(key)) {
+        const material = key === 'plate' ? plateMaterial() :
+          new MeshStandardMaterial({ roughness: look[0], metalness: look[1], side: DoubleSide });
+        material.color.setRGB(...tone);
+        if (key === 'paint') material.color.setHex(paint);
+        if (key === 'head') material.emissive.setHex(0xdddde0);
+        parts.set(key, material);
+      }
+      parent.add(new Mesh(geometry, parts.get(key)));
+    }
+  }
+  attach(group, model.body);
+  const wheels = model.wheels.map(({x,y,z,side,scale}) => {
+    const pivot = new Group(), wheel = new Group();
+    pivot.position.set(x, y, z);
+    wheel.scale.set(side * scale, scale, scale);
+    attach(wheel, model.wheel);
+    pivot.add(wheel);
+    group.add(pivot);
+    return wheel;
+  });
+  return {
+    group,
+    setColor(hex) { parts.get('paint').color.setHex(hex); },
+    update(speed, steer, brake, dt) {
+      for (const wheel of wheels) {
+        wheel.rotation.x -= speed * dt / model.radius;
+        if (wheel.parent.position.z < 0) wheel.parent.rotation.y = -steer * .38;
+      }
+      parts.get('reverse').emissive.setHex(speed < 0 ? 0xffffff : 0);
+      parts.get('tail').emissive.setHex(brake ? 0xff1f0c : 0x540500);
+      parts.get('third').emissive.setHex(brake ? 0xff1600 : 0);
+    },
+  };
+}
+
 export function createPlayerCar(i = 'coupe', e = 16745993) {
+  if (i === 'lx3' || i === 'ioniq6') return modernPlayer(i, e);
   const t = i === 'coupe',
     n = i === 'hatch',
     r = i === 'suv',

@@ -14,7 +14,7 @@ import {
   SpotLight,
   WebGLRenderer,
 } from 'three';
-import { CARS } from '../game/drive';
+import { CARS, chaseBack } from '../game/drive';
 import { courseKey, roadFrame, routeLength, selectRoute } from '../game/route';
 import { DEFAULT_TRIP, PAINTS } from '../game/trip';
 import { UP } from '../lib/consts.js';
@@ -174,7 +174,7 @@ export function createStage(
       k1 = 1 - smoothstep(f.aspect, 0.5, 1.05),
       M1 = (1 - smoothstep(E, 0, 1)) * (1 - k1 * 0.85);
     (Z === 0 && ((H = O.offset), (N = 0)), (H = damp(H, O.offset, 8, Z)), (N = damp(N, O.yaw, 5, Z)));
-    const j1 = 7.12 + 0.4 * S1 + Math.max(0, 1.22 - f.aspect) * 2,
+    const j1 = chaseBack(CARS[b.model]) + 0.17 + 0.4 * S1 + Math.max(0, 1.22 - f.aspect) * 2,
       ne = g1.clone().applyAxisAngle(UP, -M1 * q * 0.75 - N * 0.6);
     f.position
       .copy(p1)

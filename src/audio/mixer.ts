@@ -66,9 +66,18 @@ export function createGraph(ctx: AudioContext) {
   bus.connect(squeeze).connect(master).connect(ceiling).connect(ctx.destination);
   const engine = new AudioBufferSourceNode(ctx, { buffer: engineLoop(ctx), loop: true, playbackRate: 0.34 }),
     exhaust = new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 470, Q: -3 }),
-    motor = new GainNode(ctx, { gain: 0.2 });
-  engine.connect(new BiquadFilterNode(ctx, { type: 'highpass', frequency: 32 })).connect(exhaust).connect(motor).connect(bus);
+    motor = new GainNode(ctx, { gain: 0 });
+  engine
+    .connect(new BiquadFilterNode(ctx, { type: 'highpass', frequency: 32 }))
+    .connect(exhaust)
+    .connect(motor)
+    .connect(bus);
   engine.start();
+  // A quiet, speed-linked motor whine. At rest only the surrounding road is audible.
+  const rotor = new OscillatorNode(ctx, { type: 'sine', frequency: 96 }),
+    electric = new GainNode(ctx, { gain: 0 });
+  rotor.connect(electric).connect(bus);
+  rotor.start();
   const hiss = ctx.createBuffer(2, ctx.sampleRate * 3, ctx.sampleRate);
   for (let c = 0; c < 2; c++) {
     const data = hiss.getChannelData(c);
@@ -96,9 +105,24 @@ export function createGraph(ctx: AudioContext) {
   bus.connect(send).connect(delay).connect(dull).connect(squeeze);
   dull.connect(new GainNode(ctx, { gain: 0.46 })).connect(delay);
   return {
-    ctx, bus, master, engine, exhaust, motor, send, nature, hiss,
+    ctx,
+    bus,
+    master,
+    engine,
+    exhaust,
+    motor,
+    rotor,
+    electric,
+    send,
+    nature,
+    hiss,
     music: new Score(ctx, ceiling),
-    road: band(210, 0.5), wind: band(250, 0.55), tyre: band(1050, 1.2), rain: band(2900, 0.4), passing: band(390, 0.65), bump: band(95, 0.8),
+    road: band(210, 0.5),
+    wind: band(250, 0.55),
+    tyre: band(1050, 1.2),
+    rain: band(2900, 0.4),
+    passing: band(390, 0.65),
+    bump: band(95, 0.8),
   };
 }
 
@@ -187,7 +211,10 @@ export class Mixer {
       night = trip.time === 'night';
     set(graph.engine.playbackRate, (CARS[drive.model].voice * drive.rpm) / 2400, 0.036);
     set(graph.exhaust.frequency, 320 + 260 * pull + drive.rpm * 0.026, 0.06);
-    set(graph.motor.gain, 0.15 + 0.16 * pull, 0.055);
+    const ev = drive.model === 'ioniq6';
+    set(graph.motor.gain, ev ? 0 : 0.15 + 0.16 * pull, 0.055);
+    set(graph.rotor.frequency, 92 + speed * 12.8, 0.08);
+    set(graph.electric.gain, ev ? Math.min(1, speed / 4) * (0.005 + 0.016 * pull) : 0, 0.067);
     set(graph.rain.level, wet && !tunnel ? 0.1 + pace * 0.08 : 0, 0.14);
     set(graph.passing.level, (0.19 + pace * 0.16) * drive.traffic.passing, 0.05);
     set(graph.wind.level, 0.3 * pace ** 2 + 0.015, 0.12);

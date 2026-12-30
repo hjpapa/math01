@@ -446,6 +446,18 @@ export class Highway {
     this.run(concrete, a, b, p, q, side, 1.8, 0.152, depth, 0.155, block.map((v) => v * mixTone * (warm ? 1 : 1.12)) as P3);
     this.run(concrete, a, b, p, q, side, depth, 0.155, depth + 0.14, 0.16, KERB);
     this.run(concrete, a, b, p, q, side, depth + 0.14, 0.16, depth + 0.16, -0.5, KERB, 0.7);
+    if (p.style === 'school' && !this.nearJunction(s, 11) && !this.stops.some(([at, dir]) => dir === side && this.apart(at, s) < 8)) {
+      // Yellow guard rail along the school frontage. Keep the tactile strip clear.
+      const lead = side * (p.half + 0.65),
+        end = side * (q.half + 0.65);
+      const post = (f: Frame, x: number) => {
+        soups.props.tube(f.at(x, 0.14), f.at(x, 1.21), 0.06, 0.052, 0x354759, 6, true);
+        soups.props.tube(f.at(x, 1.04), f.at(x, 1.15), 0.065, 0.065, 0xffc322, 6, true);
+      };
+      post(a, lead);
+      if (b.distance - s > 3) post(new Frame(s + 2), (lead + end) / 2);
+      for (const y of [0.37, 0.69, 1.09]) soups.props.beam(a.at(lead, y), b.at(end, y), 0.052, 0.066, y === 0.69 ? 0x545e5e : 0xe6aa1c);
+    }
     if (s % 24 === 4) soups.props.box(a.at(side * (p.half + 0.2), 0.006), 0.36, 0.02, 0.5, RUBBER, Math.atan2(a.fx, a.fz));
   }
 
@@ -680,6 +692,12 @@ export class Highway {
       soups.steel.tube(g.at(x, -1), g.at(x, 2.9), 0.045, 0.045, 0xb6bcbe, 7);
       this.plate(soups, g, x, 2.25, 0.62, 0.62, this.sheet.speed(p.speed), -0.06);
       this.stencil(soups.stencil, s - 12, innerLane(p), 1.7, 4.6, String(p.speed));
+    }
+    if (p.style === 'school' && p.speed === 30 && s % 164 === 44 && !this.mouth(s, 1, 7)) {
+      const x = p.half + 0.96,
+        g = frame();
+      soups.steel.tube(g.at(x, 0.15), g.at(x, 3.5), 0.066, 0.061, 0x9f9f98, 8);
+      this.plate(soups, g, x, 2.48, 2.64, 1.03, this.sheet.schoolZone(), -0.11);
     }
     if (p.style === 'school' && s % 164 === 68) this.stencil(soups.stencil, s, innerLane(p), 2.4, 7, '어린이 보호구역');
     if (p.style === 'mountain' && s % 488 === 172) this.stencil(soups.stencil, s, innerLane(p), 2.2, 4.4, '천천히');

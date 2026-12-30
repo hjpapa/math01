@@ -2,6 +2,7 @@ import { CanvasTexture, LinearFilter, LinearMipmapLinearFilter } from 'three';
 import { hash2 } from '../engine/noise';
 import { isUrbanStyle, type MapRoute } from '../game/route';
 import { HouseKind, type House, type Lane, type Pack, type Patch, type Season } from './pack';
+import type { Lot } from './land';
 
 export const TILE = 256;
 const key = (cx: number, cz: number) => (cx + 512) * 1024 + cz + 512;
@@ -25,6 +26,7 @@ export class TileIndex {
   readonly houses = new Map<number, House[]>();
   readonly lanes = new Map<number, Lane[]>();
   readonly patches = new Map<number, Patch[]>();
+  readonly lots = new Map<number, Lot[]>();
 
   constructor(pack: Pack) {
     const put = <T>(map: Map<number, T[]>, item: T, [x0, z0, x1, z1]: number[], margin: number) => {
@@ -39,6 +41,7 @@ export class TileIndex {
     for (const h of pack.houses) put(this.houses, h, [h.x - h.radius, h.z - h.radius, h.x + h.radius, h.z + h.radius], 4);
     for (const l of pack.lanes) put(this.lanes, l, bounds(l.points), l.width / 2 + 2);
     for (const p of pack.patches) put(this.patches, p, bounds(p.ring), 1);
+    for (const p of pack.lots) put(this.lots, p, [p.x0, p.z0, p.x1, p.z1], 2);
   }
 
   at<T>(map: Map<number, T[]>, x: number, z: number): T[] {
@@ -84,6 +87,7 @@ export function paintTile(
   index: TileIndex,
   route: MapRoute,
   routeNear: number[],
+  gardens: Pack['gardens'],
   x0: number,
   z0: number,
   pixels: number,
@@ -117,6 +121,55 @@ export function paintTile(
     };
   m.fillStyle = m.strokeStyle = '#fff';
 
+  // Parcel borders underneath surveyed features, lane paint and doors.
+  for (const lot of index.at(index.lots, cx, cz)) {
+    const { use, ring } = lot;
+    if (use === 'paddy' || use === 'crop' || use === 'orchard') {
+      planted(g, lot, season, pixels);
+      if (use === 'paddy') block(ring, 0, true);
+    } else if (use === 'shop' || use === 'parking' || use === 'fuel' || use === 'factory') {
+      trace(g, ring, true);
+      g.fillStyle = use === 'shop' ? 'rgba(160,154,146,.74)' : use === 'factory' ? 'rgba(125,127,132,.64)' : 'rgba(102,105,111,.9)';
+      g.fill();
+      block(ring, 0, true);
+      if (use === 'parking') parkingBays(g, ring);
+    } else {
+      trace(g, ring, true);
+      g.fillStyle =
+        use === 'school'
+          ? 'rgba(171,155,126,.61)'
+          : use === 'residence' && season !== 'winter'
+            ? 'rgba(114,139,81,.7)'
+            : season === 'winter'
+              ? 'rgba(134,121,93,.24)'
+              : 'rgba(90,130,61,.27)';
+      g.fill();
+      if (use === 'school' || use === 'residence') {
+        g.strokeStyle = 'rgba(192,186,171,.75)';
+        g.lineWidth = 1.6;
+        g.stroke();
+      }
+    }
+  }
+
+  // Dark soil and a narrow kerb under the borders, before roads and footpaths.
+  for (const [x, z, a, len, name] of gardens) {
+    const margin = (TILE + len) * 0.5 + 5;
+    if (Math.abs(x - x0 - TILE * 0.5) > margin || Math.abs(z - z0 - TILE * 0.5) > margin) continue;
+    g.save();
+    g.translate(x, z);
+    g.rotate(-a);
+    g.fillStyle = 'rgba(169,160,142,.87)';
+    g.fillRect(-len * 0.5, -1.34, len, 2.68);
+    g.fillStyle = season === 'winter' ? 'rgba(109,91,74,.67)' : 'rgba(59,78,36,.87)';
+    g.fillRect(-len * 0.5 + 0.11, -1.16, len - 0.22, 2.32);
+    if (name) {
+      g.fillStyle = '#a89f93';
+      g.fillRect(-5.55, -1.36, 11.1, 3.4);
+    }
+    g.restore();
+  }
+
   for (const { kind, ring } of index.at(index.patches, cx, cz)) {
     const [color, alpha] = PATCH[kind] ?? PATCH[3];
     trace(g, ring, true);
@@ -131,10 +184,59 @@ export function paintTile(
     if (kind === 0) parkingBays(g, ring);
   }
 
+  // Front courts and paths belong to the hand-modelled landmarks. They are
+  // deliberately separate from the mapped lanes and inherit the grade of the ground.
+  for (const [x, , z, a, w, d, , kind, name] of route.pack.route.buildings) {
+    const isSchool = kind === 'school' && name.endsWith('학교'),
+      library = kind === 'library';
+    if (!isSchool && !library && kind !== 'hotel') continue;
+    if (x < x0 - 140 || x > x0 + TILE + 140 || z < z0 - 140 || z > z0 + TILE + 140) continue;
+    const sin = Math.sin(a),
+      cos = Math.cos(a);
+    const rect = (u: number, v: number, wide: number, deep: number, color: string) => {
+      const path: number[] = [];
+      for (const [i, j] of [
+        [-1, -1],
+        [1, -1],
+        [1, 1],
+        [-1, 1],
+      ]) {
+        const dx = u + (i * wide) / 2,
+          dz = v + (j * deep) / 2;
+        path.push(x + dx * cos + dz * sin, z - dx * sin + dz * cos);
+      }
+      trace(g, path, true);
+      g.fillStyle = color;
+      g.fill();
+      block(path, 0.45, true);
+    };
+    rect(0, 3, w + 1, d + 12, library ? '#b2a596' : '#9b958b');
+    if (route.key === 'west' && (library || isSchool)) {
+      const reach = library ? 56 : name.includes('중학교') ? 57 : 39;
+      const mid = (reach + d / 2) / 2;
+      rect(0, mid, 6.5, reach - d / 2, '#baada1');
+      for (const side of [-1, 1]) rect(side * 3, mid, 0.36, reach - d / 2, '#e6dcd1');
+      if (library) {
+        rect(-12, 31, 12, 29, '#6b6d70');
+        for (let n = 0; n < 10; n++) rect(-15, 19 + n * 2.59, 5, 0.23, '#eae7df');
+        rect(-6, 24, 12, 3.65, '#b5a999');
+        rect(-11.9, 48.4, 6.4, 13.7, '#757779');
+        rect(0, 49, 32, 2.7, '#bcb5a9');
+      } else if (name.includes('중학교')) {
+        rect(1, -29, 63, 34, '#5c804a');
+        for (const side of [-1, 1]) {
+          rect(1, -29 + side * 15, 54, 0.38, '#ddd8c3');
+          rect(1 + side * 27, -29, 0.38, 30, '#ddd8c3');
+        }
+        rect(1, -29, 0.35, 30, '#ddd8c3');
+        rect(0, 39, 93, 2.7, '#bcab94');
+      }
+    }
+  }
+
   // Paved yards and the damp, shaded ground against the walls.
   for (const h of index.at(index.houses, cx, cz)) {
-    const yard =
-      h.kind === HouseKind.Greenhouse ? 0.4 : h.kind === HouseKind.House || h.kind === HouseKind.Barn ? 2.4 : 5;
+    const yard = h.kind === HouseKind.Greenhouse ? 0.4 : h.kind === HouseKind.House || h.kind === HouseKind.Barn ? 2.4 : 5;
     trace(g, h.ring, true);
     g.lineWidth = yard * 2;
     g.strokeStyle = h.kind === HouseKind.Factory ? 'rgba(142,140,136,.62)' : 'rgba(150,144,134,.6)';
@@ -246,6 +348,46 @@ function offsetLine(g: CanvasRenderingContext2D, p: ArrayLike<number>, by: numbe
   }
   g.lineWidth = width;
   g.stroke();
+}
+
+/** Rice paddies are grey-green at transplanting, green in summer and straw-coloured at harvest. */
+function planted(g: CanvasRenderingContext2D, lot: Lot, season: Season, pixels: number) {
+  const { x0, z0, x1, z1, ring, angle, use } = lot;
+  const variation = hash2(Math.round(ring[0]), Math.round(ring[1]));
+  const row =
+    use === 'paddy'
+      ? ['#80938b', '#688837', '#bb8f39', '#9f8871']
+      : use === 'crop'
+        ? ['#976e4a', '#537130', '#916d44', '#90795c']
+        : ['#839b53', '#547536', '#997d4c', '#927956'];
+  trace(g, ring, true);
+  g.save();
+  g.fillStyle = row[season === 'spring' ? 0 : season === 'summer' ? 1 : season === 'autumn' ? 2 : 3];
+  g.globalAlpha = (use === 'paddy' ? 0.53 : use === 'orchard' ? 0.18 : 0.28) + variation * 0.16;
+  g.fill();
+  // Narrow earthen levees. Each row starts in world space so there are no seams at a tile edge.
+  g.globalAlpha = 0.62;
+  g.strokeStyle = season === 'summer' ? '#817949' : '#997f58';
+  g.lineWidth = use === 'paddy' ? 1.32 : 0.82;
+  g.stroke();
+  if (pixels >= 512 && use !== 'orchard') {
+    g.clip();
+    const reach = Math.hypot(x1 - x0, z1 - z0) / 2;
+    g.translate((x1 + x0) / 2, (z1 + z0) / 2);
+    g.rotate(angle);
+    g.lineCap = 'butt';
+    g.strokeStyle = season === 'spring' && use === 'paddy' ? '#cedbac' : '#402912';
+    g.globalAlpha = use === 'paddy' ? 0.17 : 0.29;
+    g.lineWidth = use === 'paddy' ? 0.28 : 0.46;
+    g.beginPath();
+    const rowGap = use === 'paddy' ? 1.35 : 1.63 + variation * 0.8;
+    for (let row = -reach; row < reach; row += rowGap) {
+      g.moveTo(-reach, row);
+      g.lineTo(reach, row);
+    }
+    g.stroke();
+  }
+  g.restore();
 }
 
 function parkingBays(g: CanvasRenderingContext2D, ring: Float32Array) {

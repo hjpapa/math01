@@ -1,5 +1,6 @@
 import { BufferAttribute, BufferGeometry, ExtrudeGeometry, Float32BufferAttribute, PlaneGeometry, Shape, Vector2, Vector3 } from 'three';
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
+import { modernCar } from './modern';
 import { BodyKit, carBody } from './car-body.js';
 
 export type Surface =
@@ -23,7 +24,7 @@ export interface Model {
   width: number;
 }
 
-export type Kind = 'coupe' | 'hatch' | 'sedan' | 'suv' | 'taxi' | 'van' | 'bus' | 'truck' | 'porter';
+export type Kind = 'lx3' | 'ioniq6' | 'coupe' | 'hatch' | 'sedan' | 'suv' | 'taxi' | 'van' | 'bus' | 'truck' | 'porter';
 
 interface ShellPlan {
   /** Side silhouette as [z, y], front at negative z, running clockwise from the front bottom. */
@@ -397,6 +398,7 @@ function truck(detail: number): Model {
 }
 
 export function buildModel(kind: Kind, detail: number): Model {
+  if (kind === 'lx3' || kind === 'ioniq6') return modernCar(kind === 'lx3', detail);
   if (kind === 'van') return van(detail);
   if (kind === 'bus') return bus(detail);
   if (kind === 'porter') return porter(detail);

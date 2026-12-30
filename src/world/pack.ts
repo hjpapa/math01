@@ -1,4 +1,6 @@
 import { unzlib } from 'fflate';
+import { dressDistrict, type Frontage, type Garden } from './district';
+import { readLand, type Lot } from './land';
 
 export type Season = 'spring' | 'summer' | 'autumn' | 'winter';
 
@@ -39,6 +41,8 @@ export interface House {
   /** Linear roof colour seen by the satellite. */
   tone: [number, number, number];
   label: string;
+  inferred?: boolean;
+  frontage?: Frontage;
   /** Counter-clockwise (seen from above, x right / z down) outline: x0, z0, x1, z1 … */
   ring: Float32Array;
   x: number;
@@ -105,6 +109,8 @@ export interface Pack {
   houses: House[];
   lanes: Lane[];
   patches: Patch[];
+  lots: Lot[];
+  gardens: Garden[];
   water: WaterBody[];
   places: { peaks: [string, number, number, number][]; towers: number[][]; lines: number[][]; trees: number[] };
 }
@@ -166,8 +172,14 @@ export async function download(url: string, progress?: (share: number) => void) 
 }
 
 export async function loadPack(url: string, progress?: (share: number) => void): Promise<Pack> {
-  const raw = await inflate(await download(url, progress)),
-    view = new DataView(raw.buffer, raw.byteOffset);
+  const pack = decodeSurvey(await inflate(await download(url, progress)));
+  await Promise.all([dressDistrict(pack), readLand(pack)]);
+  return pack;
+}
+
+/** Decode the unmodified survey. The offline district builder needs these stable building indices. */
+export function decodeSurvey(raw: Uint8Array): Pack {
+  const view = new DataView(raw.buffer, raw.byteOffset);
   if (String.fromCharCode(...raw.subarray(0, 4)) !== 'CJ02') throw new Error('Unexpected world file');
   const headerSize = view.getUint32(4, true),
     head = JSON.parse(new TextDecoder().decode(raw.subarray(8, 8 + headerSize))),
@@ -297,6 +309,8 @@ export async function loadPack(url: string, progress?: (share: number) => void):
     houses,
     lanes,
     patches,
+    lots: [],
+    gardens: [],
     water,
     places: head.places,
   };

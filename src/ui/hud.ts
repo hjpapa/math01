@@ -91,7 +91,7 @@ function pin(x: number, y: number, spin: number, found: boolean) {
   mini.restore();
 }
 
-function drawMap(drive: Drive, found: Set<string>) {
+function drawMap(drive: Drive, found: Set<string>, goal?: { from: number; to: number }) {
   const { position, forward, right } = roadFrame(drive.distance),
     trail: { x: number; y: number; shore: number }[] = [];
   mini.clearRect(0, 0, 420, 420);
@@ -150,6 +150,15 @@ function drawMap(drive: Drive, found: Set<string>) {
   mini.strokeStyle = '#87e7ff';
   mini.lineWidth = 12;
   mini.stroke();
+  if (goal) {
+    mini.beginPath();
+    for (let i = 0; i < trail.length; i++) {
+      const at = drive.distance - 280 + i * 6;
+      if (at >= goal.from && at <= goal.to) mini.lineTo(trail[i].x, trail[i].y);
+    }
+    mini.strokeStyle = '#ffbf29';
+    mini.stroke();
+  }
 
   if (mapRoute)
     for (const place of placesOf(mapRoute.key)) {
@@ -159,8 +168,8 @@ function drawMap(drive: Drive, found: Set<string>) {
       pin(dx * right.x + dz * right.z - drive.offset, -(dx * forward.x + dz * forward.z), drive.yaw, found.has(place.id));
     }
   const next = (stopIndex(drive.distance) + 1) % stops.length,
-    start = stops[next].start,
-    ahead = (start - (drive.distance % routeLength) + routeLength) % routeLength;
+    start = goal?.from ?? stops[next].start,
+    ahead = goal ? start - drive.distance : (start - (drive.distance % routeLength) + routeLength) % routeLength;
   if (ahead < 290 && ahead > 40) {
     const p = roadFrame(start).position.sub(position);
     mini.translate(p.dot(right) - drive.offset, -p.dot(forward));
@@ -176,7 +185,7 @@ function drawMap(drive: Drive, found: Set<string>) {
     mini.font = '800 42px Barlow,sans-serif';
     mini.textAlign = 'center';
     mini.fillStyle = '#111a2b';
-    mini.fillText(String(next + 1), 0, 15);
+    mini.fillText(goal ? '▶' : String(next + 1), 0, 15);
   }
   mini.restore();
   mini.beginPath();
@@ -234,9 +243,9 @@ function drawAdvice(drive: Drive, dt: number) {
 }
 
 /** Refresh the instruments; the map only every other frame. */
-export function updateHud(drive: Drive, place: Place | undefined, found: Set<string>, dt = 0.016, still = false) {
+export function updateHud(drive: Drive, place: Place | undefined, found: Set<string>, dt = 0.016, still = false, goal?: { from: number; to: number }) {
   setText('speed', String(Math.round(Math.abs(drive.speed) * 3.6)));
-  setText('gear', drive.gear < 0 ? 'R' : drive.gear ? String(drive.gear) : 'N');
+  setText('gear', drive.gear < 0 ? 'R' : drive.gear ? (drive.model === 'ioniq6' ? 'D' : String(drive.gear)) : 'N');
   setText('section', stops[stopIndex(drive.distance)].name);
   const p = mapRoute?.at(drive.distance),
     oneWay = p?.style === 'ramp' && mapRoute!.counter.has(mapRoute!.index(drive.distance));
@@ -252,5 +261,5 @@ export function updateHud(drive: Drive, place: Place | undefined, found: Set<str
   $('hint').style.opacity = drive.odometer > 90 ? '0' : '1';
   $('sight').hidden = !place;
   if (place) setText('sight-label', place.name + ' 둘러보기');
-  if (still || (turn = (turn + 1) % 2) === 0) drawMap(drive, found);
+  if (still || (turn = (turn + 1) % 2) === 0) drawMap(drive, found, goal);
 }

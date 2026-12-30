@@ -15,8 +15,8 @@ function download(blob: Blob, name: string) {
 export const saveBlob = download;
 
 /** Hand over a picture: a download on a desktop, otherwise a sheet to press, save or share. */
-export function keep(blob: Blob, name: string) {
-  if (direct) {
+export function keep(blob: Blob, name: string, preview = false) {
+  if (direct && !preview) {
     download(blob, name);
     return;
   }

@@ -1,10 +1,9 @@
 # CHUNGJU DRIVE · 충주 드라이브
 
-위성영상과 실측 지형으로 되살린 **진짜 충주**를 브라우저에서 달리는 드라이브 게임입니다.
-충주호, 탄금호, 수안보, 서충주 네 코스를 봄·여름·가을·겨울, 아침·낮·노을·밤의 풍경으로 달리며
-명소 16곳을 만나고, 사진을 찍어 충주를 알릴 수 있습니다.
+충주호, 탄금호, 수안보, 서충주를 브라우저에서 달리는 3D 드라이빙 게임입니다.
+차고에서 자동차와 색상, 계절, 시간대, 날씨를 고른 뒤 자유롭게 달리거나 명소 16곳을 잇는 여정에 참여할 수 있습니다.
 
-바로 달리기 → https://hjpapa.github.io/math01/
+[게임 열기](https://hjpapa.github.io/math01/) · [팰리세이드 LX3로 원앙길 미션](https://hjpapa.github.io/math01/?course=west&mission=wonang&model=lx3&paint=1&time=day&season=summer&weather=clear) · [아이오닉 6로 서충주 자유 주행](https://hjpapa.github.io/math01/?course=west&stop=0&model=ioniq6&paint=4&time=day&season=summer&weather=clear)
 
 ## 코스
 
@@ -17,6 +16,29 @@
 
 예전의 양식화된 6 km "테마 순환"도 코스 선택 화면에 그대로 있습니다.
 
+## 자유 주행과 미션 주행
+
+자유 주행에는 도착 시간이나 점수 제한이 없습니다. 미션 주행은 짧은 여정과 긴 여정 중 하나를 골라
+사진 촬영, 명소 둘러보기, 안내 속도 이하로 일정 거리 달리기를 순서대로 완료하는 방식입니다.
+
+| 코스 | 짧은 여정 | 긴 여정 |
+| --- | --- | --- |
+| 서충주 | [원앙길 산책](https://hjpapa.github.io/math01/?mission=wonang) | [서충주 한 바퀴](https://hjpapa.github.io/math01/?mission=enterprise) |
+| 충주호 | [댐으로 가는 꽃길](https://hjpapa.github.io/math01/?mission=dam-road) | [호숫길에서 사과밭까지](https://hjpapa.github.io/math01/?mission=apple-hills) |
+| 탄금호 | [중앙탑과 무지개길](https://hjpapa.github.io/math01/?mission=rainbow-road) | [강물 따라 옛길 따라](https://hjpapa.github.io/math01/?mission=stone) |
+| 수안보 | [온천마을의 하루](https://hjpapa.github.io/math01/?mission=springs) | [벚꽃길 너머 고갯길](https://hjpapa.github.io/math01/?mission=valley) |
+
+- 목표 구간에서 화면의 동작 버튼을 누르세요. 사진은 **미션 사진 찍기**로 남깁니다. 차량과 명소 구도를 전환할 수 있습니다.
+- 지나친 목표는 **이번 구간 다시 시작**으로 돌아갑니다. 앞서 완료한 단계는 유지됩니다. 속도 과제에서는 새로 전진한 거리만 인정합니다.
+- 완주하면 그 자리에서 자유 주행으로 이어집니다. 완주 일자와 여정별 최근 사진 한 장은 이 브라우저에 저장됩니다. 사이트 데이터를 지우면 사라집니다.
+- 일시정지 → **주변 지도**에서 내 위치와 인근 시설, 상호, 도로명주소를 확인할 수 있습니다. 지도 버튼을 누르면 네이버 지도나 구글 지도가 새 탭에서 열립니다. 구글 스트리트 뷰는 현재 위치와 진행 방향으로 열리며 도로별 촬영 범위가 다릅니다.
+
+## 차고와 거리 풍경
+
+팰리세이드 LX3, 아이오닉 6, 스포츠 쿠페, 해치백, 세단, SUV 등 여섯 대를 고를 수 있습니다.
+팰리세이드는 보닛과 시점이 높고, 아이오닉 6는 전기 모터 소리와 가속에서 발을 뗄 때의 회생 제동을 구현했습니다.
+보행자는 날씨에 따라 우산이나 후드를 쓰고 방한복, 목도리, 여름옷 등을 입습니다. 보행 속도와 인원도 달라집니다.
+
 ## 조작
 
 | 동작 | 키보드 | 터치 | 게임패드 |
@@ -28,6 +50,7 @@
 | 자동 투어 (차가 스스로 달리고 카메라가 연출) | T | 핸들 버튼 | |
 | 사진 모드 | P | 카메라 버튼 | |
 | 명소 둘러보기 | F | 명소 카드 | |
+| 미션 구간 놓쳤을 때 복귀 | M | 미션 카드의 복귀 버튼 | |
 | 차선 복귀 · 일시정지 | R · Esc | | |
 
 왕복 2차로에서도 중앙선을 넘어 추월할 수 있습니다. 앞이 트여 추월하기 좋은 구간은 중앙선이 점선이고, 마주 오는 차가
@@ -46,6 +69,9 @@
   | 이름 | 값 |
   | --- | --- |
   | `course` | lake · river · spa · west |
+  | `model` | lx3 · ioniq6 · coupe · hatch · sedan · suv |
+  | `mission` | wonang · enterprise · dam-road · apple-hills · rainbow-road · stone · springs · valley |
+  | `paint` | 0 귤색 · 1 진주색 · 2 코발트 블루 · 3 사과 레드 · 4 청록색 · 5 흑연색 |
   | `place` | cherry-road · dam · jongdaengi · pass · orchard · rowing · pagoda · rainbow · tangeumdae · reregulation · goguryeo · suanbo · footbath · suanbo-cherry · west-library · new-town |
   | `season` | spring · summer · autumn · winter |
   | `time` | morning · day · sunset · night |
@@ -62,7 +88,7 @@
 ## 개발
 
 ```bash
-npm install
+npm ci
 ```
 
 ```bash
@@ -70,8 +96,12 @@ npm run dev
 ```
 
 ```bash
+npm run check
+npm test
 npm run build
 ```
+
+`npm test`는 각 코스의 월드 데이터를 읽고 지도 좌표, 건물과 간판, 조경과 보도, 날씨별 보행자, 차량, 미션 조건을 검사합니다.
 
 `npm run build`는 배포용 파일을 `docs/`에 만들고, `npm run check`는 타입을 검사합니다.
 
@@ -110,5 +140,6 @@ WebGL 2가 필요하며 그래픽 카드가 없는 환경에서는 매우 느립
 토지 피복은 ESA WorldCover 자료로 만들었습니다. 자세한 출처와 명소 설명의 참고 자료는
 [`public/licenses.txt`](public/licenses.txt)에 있습니다.
 
-건물 외관과 간판, 도로 폭 등은 게임용으로 다시 그린 것이며 실제 길 안내에 쓸 수 없습니다.
-이 게임은 충주시의 공식 콘텐츠가 아닙니다.
+네 코스의 간판에는 소상공인시장진흥공단 상가정보(2026년 6월)에서 뽑은 상호 495건을 사용했습니다. 한 건물에 여러 점포가 있고, 다른 지점의 이름이 같을 수도 있습니다. 국토교통부 토지특성정보에서 추린 필지 도형 4,699개는 농지, 과수원, 학교, 상가와 단지 주변을 그릴 때 참고했습니다.
+
+실제 상호와 도로명주소를 바탕으로 게임에 맞게 이름을 줄이거나 점포를 배치했습니다. 일부 건물의 위치와 층수, 간판 디자인, 도로 폭, 식재, 외관은 추정입니다. 지도 서비스의 거리 사진을 게임에 포함하지 않았습니다. 현재 영업 여부나 길 안내는 현지 자료를 확인하세요. 차량도 실차의 비율을 참고해 만든 비공식 3D 모델입니다. 이 게임은 충주시나 차량 제조사의 공식 콘텐츠가 아닙니다.

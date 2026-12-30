@@ -70,8 +70,9 @@ export class Traffic {
     private length: number,
     public density: Density,
     map?: MapRoute,
+    playerSize?: { long: number; wide: number },
   ) {
-    if (map) this.flow = new Flow(map, this.vehicles);
+    if (map) this.flow = new Flow(map, this.vehicles, playerSize);
   }
 
   reset() {

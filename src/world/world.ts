@@ -16,7 +16,8 @@ import { ParkedCars } from './parked';
 import { castLandShade } from './land-shade';
 import { loadRipples, MIRROR_LAYER, Water } from './water';
 import { loadSurfaces, RoadMaterials } from './road-materials';
-import { SignSheet } from './signs';
+import { ShopSigns } from './frontage';
+import { ROMAN, SignSheet } from './signs';
 import { loadLandTextures, loadPicture, Terrain, type Portal } from './terrain';
 import { FacadeMaterial, loadFacades, Town } from './town';
 
@@ -65,7 +66,16 @@ export class World {
         loadPlants(asset('textures/'), this.quality.anisotropy),
         loadRipples(asset('textures/'), this.quality.anisotropy),
         loadFacades(asset('textures/'), this.quality.anisotropy, this.quality.tier === 'low' ? 2 : 1),
-        document.fonts?.load('750 48px "Pretendard Variable"', '충주호수로가나다'),
+        // Canvas signs are painted once. Request the course's actual glyphs before baking them.
+        document.fonts
+          ?.load(
+            '750 48px "Pretendard Variable"',
+            Object.keys(ROMAN).join('') +
+              this.pack.houses
+                .map((h) => (h.label ?? '') + (h.frontage ? h.frontage.address + h.frontage.tenants.map(([name]) => name).join('') : ''))
+                .join(''),
+          )
+          .catch(() => undefined),
       ]);
     this.terrain = new Terrain(
       this.ground,
@@ -79,7 +89,7 @@ export class World {
     this.materials = new RoadMaterials(surfaces, this.sheet.texture);
     this.highway = new Highway(this.route, this.ground, this.materials, this.sheet, this.quality);
     this.forest = new Forest(this.renderer, plants, this.ground, this.route, this.terrain, season, this.quality);
-    this.facade = new FacadeMaterial(skins);
+    this.facade = new FacadeMaterial(skins, new ShopSigns(this.pack.houses, this.quality.tier === 'low', this.quality.anisotropy));
     this.town = new Town(this.ground, this.features, this.facade, this.quality);
     this.landmarks = new Landmarks(this.ground, this.route, this.materials, this.facade, this.sheet);
     this.grid = new PowerGrid(this.ground, this.materials);
@@ -165,6 +175,7 @@ export class World {
     this.grid?.dispose();
     this.life?.dispose();
     this.parked?.dispose();
+    this.facade?.signs.texture.dispose();
     this.facade?.material.dispose();
     this.water?.dispose();
     this.highway?.dispose();

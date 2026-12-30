@@ -28,6 +28,7 @@ interface Subject {
   trip: Trip;
   /** Where the picture is taken. */
   place: string;
+  scenic?: Shot;
 }
 
 /** Caption in the lower corner, set like a postcard. */
@@ -60,11 +61,12 @@ export function letter(canvas: HTMLCanvasElement, place: string, note: string) {
 export const toBlob = (canvas: HTMLCanvasElement, type = 'image/jpeg') =>
   new Promise<Blob>((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('No image'))), type, 0.93));
 
-export function createPhoto(view: HTMLElement, close: () => void, click: () => void) {
+export function createPhoto(view: HTMLElement, close: () => void, click: (picture: HTMLCanvasElement) => void) {
   let subject: Subject | undefined,
     film = 0,
     ratio = 0,
     car = true,
+    scenic = false,
     text = true,
     yaw = 0,
     pitch = 0,
@@ -122,16 +124,16 @@ export function createPhoto(view: HTMLElement, close: () => void, click: () => v
   }
   const note = () => `${SEASONS[subject!.trip.season]} ${TIMES[subject!.trip.time]}, 충청북도 충주시`;
 
-  function take() {
+  function take(size?: number) {
     const c = crop(),
-      long = subject!.stage.quality.tier === 'low' ? 1600 : 2560,
+      long = size ?? (subject!.stage.quality.tier === 'low' ? 1600 : 2560),
       w = Math.round(c.aspect >= 1 ? long : long * c.aspect),
       h = Math.round(c.aspect >= 1 ? long / c.aspect : long),
       v = look();
     v.shot!.fov = (2 * Math.atan(Math.tan((v.shot!.fov * Math.PI) / 360) * c.zoom) * 180) / Math.PI;
-    click();
     const canvas = subject!.stage.capture(subject!.drive, v, w, h);
     if (text) letter(canvas, subject!.place, note());
+    click(canvas);
     refresh();
     return canvas;
   }
@@ -157,6 +159,26 @@ export function createPhoto(view: HTMLElement, close: () => void, click: () => v
     await navigator.share({ files: [file], title: 'CHUNGJU DRIVE', text: `${subject!.place} — ${note()}` }).catch(() => {});
   };
   $('photo-close').onclick = () => close();
+  $('mission-snap').onclick = () => {
+    if (!subject || $('mission-camera').hidden) return;
+    take(960);
+    close();
+  };
+
+  let chase: Shot;
+  function compose(landmark: boolean) {
+    scenic = landmark && !!subject?.scenic;
+    const current = scenic ? subject!.scenic! : chase;
+    centre.copy(current.target);
+    const d = current.eye.clone().sub(centre);
+    far = MathUtils.clamp(d.length(), 3, scenic ? 480 : 60);
+    yaw = Math.atan2(d.x, d.z);
+    pitch = Math.asin(MathUtils.clamp(d.y / Math.max(0.01, d.length()), -0.3, 1));
+    fov = MathUtils.clamp(current.fov, 20, 60);
+    $('mission-frame').textContent = scenic ? '차량 구도' : '명소 구도';
+    mark();
+  }
+  $('mission-frame').onclick = () => compose(!scenic);
 
   view.addEventListener('pointerdown', (e) => {
     if (!subject) return;
@@ -175,7 +197,7 @@ export function createPhoto(view: HTMLElement, close: () => void, click: () => v
       p.x = e.clientX;
       p.y = e.clientY;
       const [c, d] = [...pointers.values()];
-      far = MathUtils.clamp((far * before) / Math.max(20, Math.hypot(c.x - d.x, c.y - d.y)), 2.4, 90);
+      far = MathUtils.clamp((far * before) / Math.max(20, Math.hypot(c.x - d.x, c.y - d.y)), 2.4, scenic ? 480 : 90);
     } else {
       if (e.shiftKey || e.buttons === 2 || e.buttons === 4) {
         const right = new Vector3(Math.cos(yaw), 0, -Math.sin(yaw)),
@@ -199,7 +221,7 @@ export function createPhoto(view: HTMLElement, close: () => void, click: () => v
       if (!subject) return;
       e.preventDefault();
       if (e.shiftKey || e.ctrlKey) fov = MathUtils.clamp(fov * Math.exp(e.deltaY * 0.0012), 12, 82);
-      else far = MathUtils.clamp(far * Math.exp(e.deltaY * 0.0012), 2.4, 90);
+      else far = MathUtils.clamp(far * Math.exp(e.deltaY * 0.0012), 2.4, scenic ? 480 : 90);
       refresh();
     },
     { passive: false },
@@ -212,13 +234,10 @@ export function createPhoto(view: HTMLElement, close: () => void, click: () => v
         { position, right } = roadFrame(next.drive.distance);
       centre.copy(position).addScaledVector(right, next.drive.offset);
       centre.y += 0.85;
-      const d = camera.position.clone().sub(centre);
-      far = MathUtils.clamp(d.length(), 3, 60);
-      yaw = Math.atan2(d.x, d.z);
-      pitch = Math.asin(MathUtils.clamp(d.y / d.length(), -0.3, 1));
-      fov = MathUtils.clamp(camera.fov, 20, 60);
+      chase = { eye: camera.position.clone(), target: centre.clone(), fov: camera.fov };
+      $('mission-camera').hidden = !next.scenic;
       $('photo').hidden = false;
-      mark();
+      compose(!!next.scenic);
     },
     resize: () => subject && mark(),
     close() {

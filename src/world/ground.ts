@@ -1,6 +1,8 @@
 import { clamp, noise2 } from '../engine/noise';
 import { isUrbanStyle, type MapRoute, type Profile } from '../game/route';
 import { Cover, type Pack } from './pack';
+import { gardenBeds, Plots } from './plots';
+import { Terraces } from './land';
 
 const CELL = 32,
   REACH = 74,
@@ -23,6 +25,9 @@ export interface Beside {
  * cut or filled where the route passes.
  */
 export class Ground {
+  private plots: Plots;
+  readonly gardens: ReturnType<typeof gardenBeds>;
+  private terraces: Terraces;
   private cells = new Map<number, number[]>();
   private xs: Float32Array;
   private ys: Float32Array;
@@ -83,6 +88,9 @@ export class Ground {
           else this.cells.set(k, [i]);
         }
     }
+    this.plots = new Plots(this);
+    this.terraces = new Terraces(this);
+    this.gardens = gardenBeds(this);
   }
 
   contains(x: number, z: number) {
@@ -180,9 +188,7 @@ export class Ground {
       f = u - c,
       g = v - r,
       i = r * cols + c;
-    return (
-      (data[i] * (1 - f) + data[i + 1] * f) * (1 - g) + (data[i + cols] * (1 - f) + data[i + cols + 1] * f) * g - 64
-    );
+    return (data[i] * (1 - f) + data[i + 1] * f) * (1 - g) + (data[i + cols] * (1 - f) + data[i + cols + 1] * f) * g - 64;
   }
 
   /** Water level of the body nearest to a shoreline point. */
@@ -222,12 +228,7 @@ export class Ground {
     if (s < -34 || s > 425 || n < -26 || n > 100) return h;
     const beyond = Math.max(0, -26 - s, s - 417) * 3,
       chute = s > 34 && s < 174,
-      limit =
-        n < 0 ? 117 - n * 0.6
-        : n < 8.6 ? 138
-        : chute ? (n < 20 ? 100 : n < 71 ? 60 : 58)
-        : n < 58 ? 134 - (n - 8.6) * 1.62
-        : 1e4;
+      limit = n < 0 ? 117 - n * 0.6 : n < 8.6 ? 138 : chute ? (n < 20 ? 100 : n < 71 ? 60 : 58) : n < 58 ? 134 - (n - 8.6) * 1.62 : 1e4;
     return Math.min(h, limit + beyond);
   }
 
@@ -245,6 +246,7 @@ export class Ground {
     const wild = this.cover(x, z);
     if (detail && (wild === Cover.Broadleaf || wild === Cover.Conifer || wild === Cover.Rock))
       h += (noise2(x * 0.045, z * 0.045) - 0.5) * 1.6 + (noise2(x * 0.16 + 40, z * 0.16) - 0.5) * 0.55;
+    h = this.plots.height(x, z, this.terraces.height(x, z, h), this);
     const near = this.passes(x, z, this.scratch);
     if (!near.length) return h;
     let floor = -1e9,

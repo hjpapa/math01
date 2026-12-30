@@ -20,7 +20,9 @@ const SUN = 'M7 12a5 5 0 1 1 10 0 5 5 0 1 1-10 0M12 1v2m0 18v2M1 12h2m18 0h2M4 4
 
 /** Choice of car, colour, season, hour and weather, with a live preview. */
 export function createGarage(done: (trip: Trip) => void) {
-  let room: Awaited<ReturnType<typeof import('./showroom')['createShowroom']>> | undefined,
+  let room: Awaited<ReturnType<(typeof import('./showroom'))['createShowroom']>> | undefined,
+    opening: ReturnType<(typeof import('./showroom'))['createShowroom']> | undefined,
+    version = 0,
     trip: Trip = { ...DEFAULT_TRIP },
     open = false;
 
@@ -41,7 +43,12 @@ export function createGarage(done: (trip: Trip) => void) {
   const markSeason = group('seasons', SEASONS, (k) => (trip.season = k), true),
     markTime = group('times', TIMES, (k) => (trip.time = k), true),
     markWeather = group('weathers', WEATHERS, (k) => (trip.weather = k), true),
-    markModel = group('models', { coupe: '쿠페', hatch: '해치백', sedan: '세단', suv: 'SUV' }, (k) => (trip.model = k), false),
+    markModel = group(
+      'models',
+      { lx3: '팰리세이드 LX3', ioniq6: '아이오닉 6', coupe: '쿠페', hatch: '해치백', sedan: '세단', suv: 'SUV' },
+      (k) => (trip.model = k),
+      false,
+    ),
     paints = PAINTS.map(({ name, hex }, i) => {
       const b = document.createElement('button');
       b.title = name;
@@ -66,9 +73,16 @@ export function createGarage(done: (trip: Trip) => void) {
     $('paint-name').textContent = PAINTS[trip.paint].name;
     $('car-caption').textContent = `${car.name}   /   ${SEASONS[trip.season]} ${TIMES[trip.time]} · ${WEATHERS[trip.weather]}`;
     try {
-      room ??= await (await import('./showroom')).createShowroom($('preview-scene'));
-      if (open) await room.show(trip);
+      const stamp = ++version;
+      if (!room) {
+        const { createShowroom } = await import('./showroom');
+        if (!open || stamp !== version) return;
+        opening ??= createShowroom($('preview-scene'));
+        room = await opening;
+      }
+      if (open && stamp === version) await room.show(trip);
     } catch (error) {
+      opening = undefined;
       console.warn(error);
       $('preview-hint').textContent = '3D 미리보기를 열 수 없습니다';
     }
@@ -98,6 +112,7 @@ export function createGarage(done: (trip: Trip) => void) {
     close() {
       const was = open;
       open = false;
+      version++;
       room?.stop();
       return was && !!room;
     },

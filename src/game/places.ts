@@ -174,7 +174,7 @@ export const PLACES: Place[] = [
     story: '학교와 공원 사이에 자리한 서충주신도시의 공공도서관입니다. 새로 생긴 동네의 하루가 이곳을 중심으로 오갑니다.',
     tip: '이용 시간은 충주시립도서관 누리집에서 확인하세요.',
     best: '봄 · 낮', search: '서충주도서관',
-    orbit: { far: 100, up: 28, from: 202, sweep: 44, aim: 7, fov: 44 },
+    orbit: { far: 55, up: 14.5, from: 337, sweep: 36, aim: 6.6, fov: 43 },
   },
   {
     id: 'new-town', course: 'west', name: '서충주신도시', english: 'Seochungju New Town', kind: '도시',
